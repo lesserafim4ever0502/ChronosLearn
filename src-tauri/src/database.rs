@@ -3,7 +3,7 @@ use chrono::{Duration, Local, TimeZone};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tauri::State;
 use uuid::Uuid;
 
@@ -36,12 +36,12 @@ pub struct ScheduleInput {
 #[tauri::command]
 pub fn init_database(db_dir: String, state: State<AppState>) -> Result<String, String> {
     let conn = init_db(&db_dir).map_err(|error| error.to_string())?;
+    let db_path = resolve_db_dir(&db_dir)
+        .map_err(|error| error.to_string())?
+        .join("metadata.db");
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;
     *guard = Some(conn);
-    Ok(Path::new(&db_dir)
-        .join("metadata.db")
-        .to_string_lossy()
-        .to_string())
+    Ok(db_path.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -104,15 +104,28 @@ pub fn upsert_schedule(input: ScheduleInput, state: State<AppState>) -> Result<S
 }
 
 pub fn init_db(db_dir: &str) -> rusqlite::Result<Connection> {
-    fs::create_dir_all(db_dir)
+    let resolved_dir = resolve_db_dir(db_dir)
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
-    let db_path = Path::new(db_dir).join("metadata.db");
+    fs::create_dir_all(&resolved_dir)
+        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
+    let db_path = resolved_dir.join("metadata.db");
     let conn = Connection::open(db_path)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
     create_schema(&conn)?;
     Ok(conn)
+}
+
+fn resolve_db_dir(db_dir: &str) -> Result<PathBuf, String> {
+    let requested = Path::new(db_dir);
+    if requested.is_absolute() {
+        return Ok(requested.to_path_buf());
+    }
+
+    let project_dirs = directories::ProjectDirs::from("", "", "ChronosLearn")
+        .ok_or_else(|| "failed to resolve ChronosLearn app data directory".to_string())?;
+    Ok(project_dirs.data_dir().join(requested))
 }
 
 fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
@@ -240,5 +253,16 @@ mod tests {
             )
             .unwrap();
         assert_eq!(count, 2);
+    }
+
+    #[test]
+    fn relative_db_dir_resolves_outside_workspace() {
+        let resolved = resolve_db_dir("chronos_data").unwrap();
+        assert!(resolved.is_absolute());
+        assert_eq!(
+            resolved.file_name().and_then(|name| name.to_str()),
+            Some("chronos_data")
+        );
+        assert!(!resolved.starts_with(std::env::current_dir().unwrap()));
     }
 }

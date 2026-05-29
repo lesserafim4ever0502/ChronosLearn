@@ -21,3 +21,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - EN: Replaced the default Tauri template UI with the ChronosLearn MVP workspace.
 - ZH: 将默认 Tauri 模板界面替换为 ChronosLearn MVP 工作台。
+- EN: Moved relative SQLite database directories to the OS app data directory to prevent Tauri dev watcher restart loops.
+- ZH: 将相对 SQLite 数据库目录解析到系统应用数据目录，避免 Tauri dev watcher 因 WAL 文件变化反复重启。
