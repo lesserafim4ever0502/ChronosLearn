@@ -1,0 +1,244 @@
+use crate::AppState;
+use chrono::{Duration, Local, TimeZone};
+use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::Path;
+use tauri::State;
+use uuid::Uuid;
+
+const DEFAULT_DB_DIR: &str = "chronos_data";
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Schedule {
+    pub id: String,
+    pub item_id: Option<String>,
+    pub title: String,
+    pub start_time: i64,
+    pub end_time: i64,
+    pub r#type: String,
+    pub status: String,
+    pub focus_duration: i64,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ScheduleInput {
+    pub id: Option<String>,
+    pub item_id: Option<String>,
+    pub title: String,
+    pub start_time: i64,
+    pub end_time: i64,
+    pub r#type: String,
+    pub status: Option<String>,
+}
+
+#[tauri::command]
+pub fn init_database(db_dir: String, state: State<AppState>) -> Result<String, String> {
+    let conn = init_db(&db_dir).map_err(|error| error.to_string())?;
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    *guard = Some(conn);
+    Ok(Path::new(&db_dir)
+        .join("metadata.db")
+        .to_string_lossy()
+        .to_string())
+}
+
+#[tauri::command]
+pub fn list_today_schedules(state: State<AppState>) -> Result<Vec<Schedule>, String> {
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_ref().ok_or("database is not initialized")?;
+    let (start, end) = today_range();
+    query_schedules(conn, start, end).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn upsert_schedule(input: ScheduleInput, state: State<AppState>) -> Result<Schedule, String> {
+    validate_schedule_input(&input)?;
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_ref().ok_or("database is not initialized")?;
+    let schedule = Schedule {
+        id: input.id.unwrap_or_else(|| Uuid::new_v4().to_string()),
+        item_id: input.item_id,
+        title: input.title,
+        start_time: input.start_time,
+        end_time: input.end_time,
+        r#type: input.r#type,
+        status: input.status.unwrap_or_else(|| "pending".to_string()),
+        focus_duration: 0,
+        created_at: now_millis(),
+    };
+
+    conn.execute(
+        "INSERT INTO schedules (
+            id, item_id, title, start_time, end_time, type, status, focus_duration, created_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+         ON CONFLICT(id) DO UPDATE SET
+            item_id = excluded.item_id,
+            title = excluded.title,
+            start_time = excluded.start_time,
+            end_time = excluded.end_time,
+            type = excluded.type,
+            status = excluded.status",
+        params![
+            schedule.id,
+            schedule.item_id,
+            schedule.title,
+            schedule.start_time,
+            schedule.end_time,
+            schedule.r#type,
+            schedule.status,
+            schedule.focus_duration,
+            schedule.created_at
+        ],
+    )
+    .map_err(|error| error.to_string())?;
+
+    Ok(schedule)
+}
+
+pub fn init_db(db_dir: &str) -> rusqlite::Result<Connection> {
+    fs::create_dir_all(db_dir)
+        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
+    let db_path = Path::new(db_dir).join("metadata.db");
+    let conn = Connection::open(db_path)?;
+    conn.pragma_update(None, "journal_mode", "WAL")?;
+    conn.pragma_update(None, "synchronous", "NORMAL")?;
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    create_schema(&conn)?;
+    Ok(conn)
+}
+
+fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS items (
+            id TEXT PRIMARY KEY,
+            type TEXT NOT NULL,
+            customTitle TEXT,
+            previewText TEXT,
+            filePath TEXT UNIQUE,
+            tags TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            createdAt INTEGER NOT NULL,
+            updatedAt INTEGER NOT NULL,
+            orderIndex INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_items_type ON items(type);
+        CREATE INDEX IF NOT EXISTS idx_items_status ON items(status);
+
+        CREATE TABLE IF NOT EXISTS schedules (
+            id TEXT PRIMARY KEY,
+            item_id TEXT REFERENCES items(id) ON DELETE SET NULL,
+            title TEXT NOT NULL,
+            start_time INTEGER NOT NULL,
+            end_time INTEGER NOT NULL,
+            type TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            focus_duration INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_schedules_time ON schedules(start_time, end_time);
+
+        CREATE TABLE IF NOT EXISTS flashcards (
+            id TEXT PRIMARY KEY,
+            item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+            front TEXT NOT NULL,
+            back TEXT NOT NULL,
+            state INTEGER NOT NULL DEFAULT 0,
+            difficulty REAL NOT NULL DEFAULT 0.0,
+            stability REAL NOT NULL DEFAULT 0.0,
+            retrievability REAL NOT NULL DEFAULT 0.0,
+            reps INTEGER NOT NULL DEFAULT 0,
+            lapses INTEGER NOT NULL DEFAULT 0,
+            last_review INTEGER,
+            next_review INTEGER NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_flashcards_next ON flashcards(next_review);
+        ",
+    )
+}
+
+fn query_schedules(conn: &Connection, start: i64, end: i64) -> rusqlite::Result<Vec<Schedule>> {
+    let mut statement = conn.prepare(
+        "SELECT id, item_id, title, start_time, end_time, type, status, focus_duration, created_at
+         FROM schedules
+         WHERE start_time >= ?1 AND start_time < ?2
+         ORDER BY start_time ASC",
+    )?;
+
+    let rows = statement.query_map(params![start, end], |row| {
+        Ok(Schedule {
+            id: row.get(0)?,
+            item_id: row.get(1)?,
+            title: row.get(2)?,
+            start_time: row.get(3)?,
+            end_time: row.get(4)?,
+            r#type: row.get(5)?,
+            status: row.get(6)?,
+            focus_duration: row.get(7)?,
+            created_at: row.get(8)?,
+        })
+    })?;
+
+    rows.collect()
+}
+
+fn validate_schedule_input(input: &ScheduleInput) -> Result<(), String> {
+    if input.title.trim().is_empty() {
+        return Err("schedule title cannot be empty".to_string());
+    }
+    if input.end_time <= input.start_time {
+        return Err("schedule end_time must be greater than start_time".to_string());
+    }
+    if input.r#type != "normal" && input.r#type != "srs_review" {
+        return Err("schedule type must be normal or srs_review".to_string());
+    }
+    Ok(())
+}
+
+fn today_range() -> (i64, i64) {
+    let now = Local::now();
+    let start_naive = now.date_naive().and_hms_opt(0, 0, 0).unwrap();
+    let start = Local
+        .from_local_datetime(&start_naive)
+        .single()
+        .unwrap_or_else(Local::now);
+    let end = start + Duration::days(1);
+    (start.timestamp_millis(), end.timestamp_millis())
+}
+
+fn now_millis() -> i64 {
+    Local::now().timestamp_millis()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn initializes_wal_schema() {
+        let temp = tempfile::tempdir().unwrap();
+        let conn = init_db(temp.path().to_str().unwrap()).unwrap();
+        let mode: String = conn
+            .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(mode.to_lowercase(), "wal");
+
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('schedules', 'flashcards')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 2);
+    }
+}

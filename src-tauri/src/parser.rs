@@ -1,0 +1,148 @@
+use regex::Regex;
+use serde::Serialize;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ParsedFlashcard {
+    pub id: String,
+    pub item_id: String,
+    pub front: String,
+    pub back: String,
+    pub state: i32,
+    pub difficulty: f64,
+    pub stability: f64,
+    pub retrievability: f64,
+    pub reps: i32,
+    pub lapses: i32,
+    pub last_review: Option<i64>,
+    pub next_review: i64,
+    pub created_at: i64,
+}
+
+#[tauri::command]
+pub fn scan_markdown_cards(root_dir: String) -> Result<Vec<ParsedFlashcard>, String> {
+    let mut files = Vec::new();
+    collect_markdown_files(Path::new(&root_dir), &mut files).map_err(|error| error.to_string())?;
+
+    let mut cards = Vec::new();
+    for file in files {
+        let content = fs::read_to_string(&file).map_err(|error| error.to_string())?;
+        let item_id = file
+            .file_stem()
+            .and_then(|value| value.to_str())
+            .unwrap_or("markdown")
+            .to_string();
+        cards.extend(parse_markdown_cards_from_str(&item_id, &content));
+    }
+    Ok(cards)
+}
+
+pub fn parse_markdown_cards_from_str(item_id: &str, content: &str) -> Vec<ParsedFlashcard> {
+    let mut cards = Vec::new();
+    let cloze_regex = Regex::new(r"==([^=\n]+)==").unwrap();
+    let now = chrono::Local::now().timestamp_millis();
+
+    for line in content.lines() {
+        if let Some((front, back)) = line.split_once("::") {
+            let front = front.trim();
+            let back = back.trim();
+            if !front.is_empty() && !back.is_empty() {
+                cards.push(new_card(item_id, cards.len(), front, back, now));
+            }
+        }
+
+        let plain = cloze_regex.replace_all(line, "$1").to_string();
+        for capture in cloze_regex.captures_iter(line) {
+            let answer = capture.get(1).map(|value| value.as_str()).unwrap_or("");
+            if answer.trim().is_empty() {
+                continue;
+            }
+            let front = plain.replacen(answer, "[...]", 1);
+            cards.push(new_card(
+                item_id,
+                cards.len(),
+                front.trim(),
+                answer.trim(),
+                now,
+            ));
+        }
+    }
+
+    cards
+}
+
+fn collect_markdown_files(path: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    if !path.exists() {
+        return Ok(());
+    }
+
+    for entry in fs::read_dir(path)? {
+        let entry = entry?;
+        let entry_path = entry.path();
+        if entry_path.is_dir() {
+            collect_markdown_files(&entry_path, files)?;
+        } else if entry_path.extension().and_then(|value| value.to_str()) == Some("md") {
+            files.push(entry_path);
+        }
+    }
+    Ok(())
+}
+
+fn new_card(
+    item_id: &str,
+    index: usize,
+    front: &str,
+    back: &str,
+    timestamp: i64,
+) -> ParsedFlashcard {
+    ParsedFlashcard {
+        id: format!("{item_id}#{index}"),
+        item_id: item_id.to_string(),
+        front: front.to_string(),
+        back: back.to_string(),
+        state: 0,
+        difficulty: 0.0,
+        stability: 0.0,
+        retrievability: 0.0,
+        reps: 0,
+        lapses: 0,
+        last_review: None,
+        next_review: timestamp,
+        created_at: timestamp,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_qa_card() {
+        let cards = parse_markdown_cards_from_str("item", "TCP? :: Reliable transport");
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].front, "TCP?");
+        assert_eq!(cards[0].back, "Reliable transport");
+    }
+
+    #[test]
+    fn parses_multiple_cloze_cards() {
+        let cards = parse_markdown_cards_from_str(
+            "item",
+            "==三次握手== establishes TCP and ==四次挥手== closes TCP.",
+        );
+        assert_eq!(cards.len(), 2);
+        assert_eq!(
+            cards[0].front,
+            "[...] establishes TCP and 四次挥手 closes TCP."
+        );
+        assert_eq!(cards[0].back, "三次握手");
+        assert_eq!(cards[1].back, "四次挥手");
+    }
+
+    #[test]
+    fn ignores_plain_markdown() {
+        let cards = parse_markdown_cards_from_str("item", "# Heading\nNo cards here.");
+        assert!(cards.is_empty());
+    }
+}
