@@ -56,6 +56,24 @@ pub fn list_today_schedules(state: State<AppState>) -> Result<Vec<Schedule>, Str
 }
 
 #[tauri::command]
+pub fn list_schedules_between(
+    start_time: i64,
+    end_time: i64,
+    state: State<AppState>,
+) -> Result<Vec<Schedule>, String> {
+    if end_time <= start_time {
+        return Err("end_time must be greater than start_time".to_string());
+    }
+
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_ref().ok_or("database is not initialized")?;
+    query_schedules(conn, start_time, end_time).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn upsert_schedule(input: ScheduleInput, state: State<AppState>) -> Result<Schedule, String> {
     validate_schedule_input(&input)?;
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;

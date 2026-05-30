@@ -23,6 +23,19 @@ body {
   min-height: 100vh;
 }
 
+body,
+button {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 button,
 input {
   font: inherit;
@@ -47,6 +60,9 @@ button {
 
 .schedule-block {
   transform: translate3d(0, 0, 0);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
   will-change: transform;
 }
 

@@ -7,28 +7,56 @@ import CardReviewSession from "./components/CardReviewSession";
 import FocusTimer from "./components/FocusTimer";
 import WhiteboardCanvas from "./components/WhiteboardCanvas";
 import { useChronosStore } from "./store/useChronosStore";
+import type { Schedule } from "./utils/tauriBridge";
 
 type ViewMode = "calendar" | "whiteboard" | "review";
+const reminderStorageKey = "chronoslearn.notifiedSchedules";
 
 function App() {
   const [mode, setMode] = useState<ViewMode>("calendar");
   const [focusScheduleId, setFocusScheduleId] = useState<string | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
-  const { schedules, reviewPool, isLoading, initDatabase, loadTodaySchedules } =
-    useChronosStore();
+  const { schedules, reviewPool, initDatabase } = useChronosStore();
 
   useEffect(() => {
     const bootstrap = async () => {
       try {
         await initDatabase("chronos_data");
-        await loadTodaySchedules();
       } catch (error) {
         setInitError(error instanceof Error ? error.message : String(error));
       }
     };
 
     void bootstrap();
-  }, [initDatabase, loadTodaySchedules]);
+  }, [initDatabase]);
+
+  useEffect(() => {
+    const checkDueSchedules = () => {
+      const notified = readNotifiedScheduleIds();
+      const now = Date.now();
+      let changed = false;
+
+      schedules.forEach((schedule) => {
+        const isDue =
+          schedule.status === "pending" &&
+          schedule.start_time <= now &&
+          schedule.end_time > now;
+        if (!isDue || notified.has(schedule.id)) return;
+
+        notified.add(schedule.id);
+        changed = true;
+        void showScheduleReminder(schedule);
+      });
+
+      if (changed) {
+        writeNotifiedScheduleIds(notified);
+      }
+    };
+
+    checkDueSchedules();
+    const intervalId = window.setInterval(checkDueSchedules, 15_000);
+    return () => window.clearInterval(intervalId);
+  }, [schedules]);
 
   const selectedSchedule = useMemo(
     () => schedules.find((schedule) => schedule.id === focusScheduleId) ?? null,
@@ -95,9 +123,7 @@ function App() {
                 {mode === "whiteboard" && "概念白板"}
               </h1>
               <p className="truncate text-xs text-[#647067] md:text-sm">
-                {isLoading
-                  ? "正在同步本地状态"
-                  : `${schedules.length} 个时间块，${reviewPool.dueCount} 张待复习卡`}
+                {`${schedules.length} 个时间块，${reviewPool.dueCount} 张待复习卡`}
               </p>
             </div>
 
@@ -213,6 +239,48 @@ function IconModeButton({
       {icon}
     </button>
   );
+}
+
+function readNotifiedScheduleIds() {
+  const raw = window.localStorage.getItem(reminderStorageKey);
+  if (!raw) return new Set<string>();
+
+  try {
+    const ids = JSON.parse(raw) as string[];
+    return new Set(ids);
+  } catch {
+    return new Set<string>();
+  }
+}
+
+function writeNotifiedScheduleIds(ids: Set<string>) {
+  window.localStorage.setItem(reminderStorageKey, JSON.stringify([...ids]));
+}
+
+async function showScheduleReminder(schedule: Schedule) {
+  const body = `${formatReminderTime(schedule.start_time)} ${schedule.title}`;
+
+  if (!("Notification" in window)) {
+    globalThis.alert(body);
+    return;
+  }
+
+  const permission =
+    Notification.permission === "default"
+      ? await Notification.requestPermission()
+      : Notification.permission;
+
+  if (permission === "granted") {
+    new Notification("ChronosLearn 日程提醒", { body });
+  }
+}
+
+function formatReminderTime(timestamp: number) {
+  return new Intl.DateTimeFormat("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(timestamp));
 }
 
 export default App;

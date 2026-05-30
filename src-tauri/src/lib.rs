@@ -30,6 +30,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             database::init_database,
             database::list_today_schedules,
+            database::list_schedules_between,
             database::upsert_schedule,
             fsrs_engine::calculate_card_fsrs,
             parser::scan_markdown_cards

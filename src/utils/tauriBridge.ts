@@ -84,17 +84,32 @@ const mockSchedules: Schedule[] = [
     created_at: now,
   },
 ];
+const mockScheduleStorageKey = "chronoslearn.mockSchedules";
 
 export async function initDatabase(dbDir: string) {
   return withMock("init_database", { dbDir }, `${dbDir}/metadata.db`);
 }
 
 export async function listTodaySchedules(): Promise<Schedule[]> {
-  return withMock("list_today_schedules", {}, mockSchedules);
+  const today = startOfToday();
+  return listSchedulesBetween(today, today + 24 * 60 * 60 * 1000);
+}
+
+export async function listSchedulesBetween(
+  startTime: number,
+  endTime: number,
+): Promise<Schedule[]> {
+  return withMock(
+    "list_schedules_between",
+    { startTime, endTime },
+    readMockSchedules().filter(
+      (schedule) => schedule.start_time >= startTime && schedule.start_time < endTime,
+    ),
+  );
 }
 
 export async function upsertSchedule(input: ScheduleInput): Promise<Schedule> {
-  return withMock("upsert_schedule", { input }, {
+  const fallback = {
     id: input.id ?? crypto.randomUUID(),
     item_id: input.item_id ?? null,
     title: input.title,
@@ -104,7 +119,13 @@ export async function upsertSchedule(input: ScheduleInput): Promise<Schedule> {
     status: input.status ?? "pending",
     focus_duration: 0,
     created_at: Date.now(),
-  });
+  };
+
+  const saved = await withMock("upsert_schedule", { input }, fallback);
+  if (import.meta.env.DEV) {
+    writeMockSchedule(saved);
+  }
+  return saved;
 }
 
 export async function calculateCardFsrs(input: FsrsInput): Promise<FsrsResult> {
@@ -131,7 +152,6 @@ async function withMock<T>(
     return await invoke<T>(command, args);
   } catch (error) {
     if (import.meta.env.DEV) {
-      console.info(`[ChronosLearn] ${command} used browser fallback`, error);
       return fallback;
     }
 
@@ -143,4 +163,23 @@ function startOfToday() {
   const date = new Date();
   date.setHours(0, 0, 0, 0);
   return date.getTime();
+}
+
+function readMockSchedules() {
+  const stored = window.localStorage.getItem(mockScheduleStorageKey);
+  if (!stored) return mockSchedules;
+
+  try {
+    return JSON.parse(stored) as Schedule[];
+  } catch {
+    return mockSchedules;
+  }
+}
+
+function writeMockSchedule(schedule: Schedule) {
+  const schedules = readMockSchedules();
+  const next = schedules.some((item) => item.id === schedule.id)
+    ? schedules.map((item) => (item.id === schedule.id ? schedule : item))
+    : [...schedules, schedule];
+  window.localStorage.setItem(mockScheduleStorageKey, JSON.stringify(next));
 }

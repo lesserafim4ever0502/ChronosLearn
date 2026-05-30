@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import {
   initDatabase as invokeInitDatabase,
+  listSchedulesBetween,
   listTodaySchedules,
   Schedule,
   ScheduleInput,
@@ -18,8 +19,11 @@ interface ChronosState {
   isLoading: boolean;
   initDatabase: (dbDir: string) => Promise<void>;
   loadTodaySchedules: () => Promise<void>;
+  loadSchedulesBetween: (startTime: number, endTime: number) => Promise<void>;
   saveSchedule: (input: ScheduleInput) => Promise<Schedule>;
 }
+
+let latestScheduleRequest = 0;
 
 export const useChronosStore = create<ChronosState>((set, get) => ({
   schedules: [],
@@ -34,12 +38,32 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
   },
 
   async loadTodaySchedules() {
+    const requestId = ++latestScheduleRequest;
     set({ isLoading: true });
     try {
       const schedules = await listTodaySchedules();
-      set({ schedules });
+      if (requestId === latestScheduleRequest) {
+        set({ schedules });
+      }
     } finally {
-      set({ isLoading: false });
+      if (requestId === latestScheduleRequest) {
+        set({ isLoading: false });
+      }
+    }
+  },
+
+  async loadSchedulesBetween(startTime, endTime) {
+    const requestId = ++latestScheduleRequest;
+    set({ isLoading: true });
+    try {
+      const schedules = await listSchedulesBetween(startTime, endTime);
+      if (requestId === latestScheduleRequest) {
+        set({ schedules });
+      }
+    } finally {
+      if (requestId === latestScheduleRequest) {
+        set({ isLoading: false });
+      }
     }
   },
 
