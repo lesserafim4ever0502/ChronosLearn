@@ -16,19 +16,43 @@ function App() {
   const [mode, setMode] = useState<ViewMode>("calendar");
   const [focusScheduleId, setFocusScheduleId] = useState<string | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
-  const { schedules, reviewPool, initDatabase } = useChronosStore();
+  const { schedules, reviewPool, initDatabase, loadDueFlashcards, syncFlashcards } = useChronosStore();
 
   useEffect(() => {
     const bootstrap = async () => {
       try {
         await initDatabase("chronos_data");
+        await loadDueFlashcards();
+        // Background incremental scan of default notebook folder
+        void syncFlashcards("notebook");
       } catch (error) {
         setInitError(error instanceof Error ? error.message : String(error));
       }
     };
 
     void bootstrap();
-  }, [initDatabase]);
+  }, [initDatabase, loadDueFlashcards, syncFlashcards]);
+
+  useEffect(() => {
+    let unsubscribe: (() => void) | undefined;
+
+    const setupEventListener = async () => {
+      try {
+        const { listen } = await import("@tauri-apps/api/event");
+        const unsub = await listen<string>("trigger-focus", (event) => {
+          setFocusScheduleId(event.payload);
+        });
+        unsubscribe = unsub;
+      } catch (e) {
+        console.log("Tauri event listener bypassed (running in web browser).");
+      }
+    };
+
+    void setupEventListener();
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     const checkDueSchedules = () => {

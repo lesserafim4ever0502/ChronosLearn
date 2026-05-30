@@ -22,8 +22,12 @@ pub struct ParsedFlashcard {
 
 #[tauri::command]
 pub fn scan_markdown_cards(root_dir: String) -> Result<Vec<ParsedFlashcard>, String> {
+    scan_markdown_cards_from_dir(&root_dir)
+}
+
+pub fn scan_markdown_cards_from_dir(root_dir: &str) -> Result<Vec<ParsedFlashcard>, String> {
     let mut files = Vec::new();
-    collect_markdown_files(Path::new(&root_dir), &mut files).map_err(|error| error.to_string())?;
+    collect_markdown_files(Path::new(root_dir), &mut files).map_err(|error| error.to_string())?;
 
     let mut cards = Vec::new();
     for file in files {

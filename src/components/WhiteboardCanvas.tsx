@@ -9,43 +9,95 @@ import {
   type Edge,
   type Node,
 } from "@xyflow/react";
-
-const initialNodes: Node[] = [
-  {
-    id: "capture",
-    position: { x: 0, y: 0 },
-    data: { label: "Drag2Note Capture" },
-  },
-  {
-    id: "schedule",
-    position: { x: 260, y: 40 },
-    data: { label: "ChronosLearn Schedule" },
-  },
-  {
-    id: "review",
-    position: { x: 520, y: -20 },
-    data: { label: "FSRS Active Recall" },
-  },
-  {
-    id: "search",
-    position: { x: 520, y: 180 },
-    data: { label: "Odin Search" },
-  },
-];
-
-const initialEdges: Edge[] = [
-  { id: "capture-schedule", source: "capture", target: "schedule" },
-  { id: "schedule-review", source: "schedule", target: "review" },
-  { id: "schedule-search", source: "schedule", target: "search" },
-];
+import { listWhiteboardData } from "../utils/tauriBridge";
 
 export default function WhiteboardCanvas() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const nodeRefs = useRef<Map<string, Node>>(new Map());
   const [isCanvasModeSuggested, setIsCanvasModeSuggested] = useState(false);
-  const [nodes, , onNodesChange] = useNodesState(initialNodes);
-  const [edges, , onEdgesChange] = useEdgesState(initialEdges);
+  const [nodes, setNodes, onNodesChange] = useNodesState([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+
+  useEffect(() => {
+    const loadWhiteboardData = async () => {
+      try {
+        const rawData = await listWhiteboardData();
+        
+        // Construct dynamic ReactFlow nodes
+        const dynamicNodes: Node[] = [];
+        const dynamicEdges: Edge[] = [];
+
+        // Render notes (items) in first column
+        rawData.items.forEach((item, index) => {
+          dynamicNodes.push({
+            id: `item-${item.id}`,
+            position: { x: 40, y: index * 130 },
+            data: { label: `📝 [Note] ${item.title || "Untitled"}` },
+            style: {
+              background: "#fffdf9",
+              border: "1px solid #cfc7b6",
+              borderRadius: "10px",
+              padding: "12px",
+              fontWeight: "600",
+              color: "#23352d",
+              boxShadow: "0 2px 4px rgba(0,0,0,0.05)",
+              width: 180
+            }
+          });
+        });
+
+        // Render schedules in second column
+        rawData.schedules.forEach((sch, index) => {
+          const isSrs = sch.type === "srs_review";
+          dynamicNodes.push({
+            id: `schedule-${sch.id}`,
+            position: { x: 300, y: index * 120 },
+            data: { label: `${isSrs ? "💡 SRS" : "📅 Task"} - ${sch.title}` },
+            style: {
+              background: isSrs ? "#bc5f4d" : "#2f6f73",
+              border: "1px solid rgba(0,0,0,0.15)",
+              borderRadius: "10px",
+              padding: "12px",
+              fontWeight: "600",
+              color: "#ffffff",
+              boxShadow: "0 2px 4px rgba(0,0,0,0.05)",
+              width: 220
+            }
+          });
+
+          // Link schedule to notes if relevant titles match
+          rawData.items.forEach((item) => {
+            const itemTitle = (item.title || "").toLowerCase();
+            const schTitle = sch.title.toLowerCase();
+            if (itemTitle && (schTitle.includes(itemTitle) || itemTitle.includes(schTitle))) {
+              dynamicEdges.push({
+                id: `edge-${item.id}-${sch.id}`,
+                source: `item-${item.id}`,
+                target: `schedule-${sch.id}`,
+                animated: isSrs,
+                style: { stroke: isSrs ? "#bc5f4d" : "#2f6f73", strokeWidth: 2 }
+              });
+            }
+          });
+        });
+
+        // Add a default connector node if empty
+        if (dynamicNodes.length === 0) {
+          dynamicNodes.push(
+            { id: "1", position: { x: 100, y: 100 }, data: { label: "No cards yet. Start dragging notes!" } }
+          );
+        }
+
+        setNodes(dynamicNodes);
+        setEdges(dynamicEdges);
+      } catch (e) {
+        console.error("failed to load whiteboard dynamic data", e);
+      }
+    };
+
+    void loadWhiteboardData();
+  }, [setNodes, setEdges]);
 
   useEffect(() => {
     nodes.forEach((node) => nodeRefs.current.set(node.id, node));

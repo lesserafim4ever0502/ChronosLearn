@@ -143,6 +143,82 @@ export async function scanMarkdownCards(rootDir: string): Promise<Flashcard[]> {
   return withMock("scan_markdown_cards", { rootDir }, []);
 }
 
+export async function scanAndSyncFlashcards(rootDir: string): Promise<number> {
+  return withMock("scan_and_sync_flashcards", { rootDir }, 4);
+}
+
+export async function listDueFlashcards(): Promise<Flashcard[]> {
+  const mockDue: Flashcard[] = [
+    {
+      id: "mock-due-1",
+      item_id: "mock-note",
+      front: "TCP 和 UDP 的核心区别是什么？",
+      back: "TCP 是面向连接的可靠传输，UDP 是无连接的尽力而为传输。",
+      state: 0,
+      difficulty: 0,
+      stability: 0,
+      retrievability: 0,
+      reps: 0,
+      lapses: 0,
+      last_review: null,
+      next_review: Date.now(),
+      created_at: Date.now()
+    },
+    {
+      id: "mock-due-2",
+      item_id: "mock-note",
+      front: "在计算机网络中，[...] 用于建立TCP连接，而四次挥手用于断开连接。",
+      back: "三次握手",
+      state: 0,
+      difficulty: 0,
+      stability: 0,
+      retrievability: 0,
+      reps: 0,
+      lapses: 0,
+      last_review: null,
+      next_review: Date.now(),
+      created_at: Date.now()
+    }
+  ];
+  return withMock("list_due_flashcards", {}, mockDue);
+}
+
+export async function reviewFlashcard(id: string, rating: number): Promise<Flashcard> {
+  const fallback: Flashcard = {
+    id,
+    item_id: "mock-note",
+    front: "TCP 和 UDP 的核心区别是什么？",
+    back: "TCP 是面向连接 of 可靠传输，UDP 是无连接 of 尽力而为传输。",
+    state: 2,
+    difficulty: 4.5,
+    stability: 2.1,
+    retrievability: 0.9,
+    reps: 1,
+    lapses: rating <= 1 ? 1 : 0,
+    last_review: Date.now(),
+    next_review: Date.now() + 24 * 60 * 60 * 1000,
+    created_at: Date.now()
+  };
+  return withMock("review_flashcard", { id, rating }, fallback);
+}
+
+export async function listWhiteboardData(): Promise<{
+  items: Array<{ id: string; title: string | null; type: string }>;
+  schedules: Array<{ id: string; title: string; type: string }>;
+}> {
+  const fallback = {
+    items: [
+      { id: "capture-note-1", title: "计算机网络原理", type: "note" },
+      { id: "capture-note-2", title: "FSRS 记忆曲线公式", type: "note" }
+    ],
+    schedules: [
+      { id: "schedule-1", title: "复印计算机网络三次握手", type: "srs_review" },
+      { id: "schedule-2", title: "设计 ChronosLearn 日历外壳", type: "normal" }
+    ]
+  };
+  return withMock("list_whiteboard_data", {}, fallback);
+}
+
 async function withMock<T>(
   command: string,
   args: Record<string, unknown>,

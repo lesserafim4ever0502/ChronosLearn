@@ -1,4 +1,5 @@
 use crate::AppState;
+use crate::parser::ParsedFlashcard;
 use chrono::{Duration, Local, TimeZone};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
@@ -121,6 +122,197 @@ pub fn upsert_schedule(input: ScheduleInput, state: State<AppState>) -> Result<S
     Ok(schedule)
 }
 
+#[tauri::command]
+pub fn scan_and_sync_flashcards(root_dir: String, state: State<AppState>) -> Result<usize, String> {
+    let parsed_cards = crate::parser::scan_markdown_cards(root_dir)?;
+    
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_mut().ok_or("database is not initialized")?;
+    
+    let tx = conn.transaction().map_err(|error| error.to_string())?;
+    
+    for card in &parsed_cards {
+        // Insert stub items to avoid FOREIGN KEY errors
+        tx.execute(
+            "INSERT OR IGNORE INTO items (id, type, customTitle, status, createdAt, updatedAt)
+             VALUES (?1, 'note', ?2, 'pending', ?3, ?3)",
+            params![card.item_id, card.item_id, card.created_at],
+        ).map_err(|error| error.to_string())?;
+        
+        tx.execute(
+            "INSERT INTO flashcards (
+                id, item_id, front, back, state, difficulty, stability, retrievability, reps, lapses, last_review, next_review, created_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+             ON CONFLICT(id) DO UPDATE SET
+                front = excluded.front,
+                back = excluded.back",
+            params![
+                card.id,
+                card.item_id,
+                card.front,
+                card.back,
+                card.state,
+                card.difficulty,
+                card.stability,
+                card.retrievability,
+                card.reps,
+                card.lapses,
+                card.last_review,
+                card.next_review,
+                card.created_at
+            ],
+        ).map_err(|error| error.to_string())?;
+    }
+    
+    tx.commit().map_err(|error| error.to_string())?;
+    Ok(parsed_cards.len())
+}
+
+#[tauri::command]
+pub fn list_due_flashcards(state: State<AppState>) -> Result<Vec<ParsedFlashcard>, String> {
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_ref().ok_or("database is not initialized")?;
+    
+    let mut stmt = conn.prepare(
+        "SELECT id, item_id, front, back, state, difficulty, stability, retrievability, reps, lapses, last_review, next_review, created_at
+         FROM flashcards
+         WHERE next_review <= ?1
+         ORDER BY next_review ASC"
+    ).map_err(|error| error.to_string())?;
+    
+    let now = Local::now().timestamp_millis();
+    let rows = stmt.query_map(params![now], |row| {
+        Ok(ParsedFlashcard {
+            id: row.get(0)?,
+            item_id: row.get(1)?,
+            front: row.get(2)?,
+            back: row.get(3)?,
+            state: row.get(4)?,
+            difficulty: row.get(5)?,
+            stability: row.get(6)?,
+            retrievability: row.get(7)?,
+            reps: row.get(8)?,
+            lapses: row.get(9)?,
+            last_review: row.get(10)?,
+            next_review: row.get(11)?,
+            created_at: row.get(12)?,
+        })
+    }).map_err(|error| error.to_string())?;
+    
+    let cards: Result<Vec<_>, _> = rows.collect();
+    cards.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn review_flashcard(id: String, rating: u32) -> Result<ParsedFlashcard, String> {
+    tokio::task::spawn_blocking(move || -> Result<ParsedFlashcard, String> {
+        let conn = init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?;
+        
+        let mut card = conn.query_row(
+            "SELECT id, item_id, front, back, state, difficulty, stability, retrievability, reps, lapses, last_review, next_review, created_at
+             FROM flashcards WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok(ParsedFlashcard {
+                    id: row.get(0)?,
+                    item_id: row.get(1)?,
+                    front: row.get(2)?,
+                    back: row.get(3)?,
+                    state: row.get(4)?,
+                    difficulty: row.get(5)?,
+                    stability: row.get(6)?,
+                    retrievability: row.get(7)?,
+                    reps: row.get(8)?,
+                    lapses: row.get(9)?,
+                    last_review: row.get(10)?,
+                    next_review: row.get(11)?,
+                    created_at: row.get(12)?,
+                })
+            }
+        ).map_err(|error| error.to_string())?;
+        
+        let fsrs_input = crate::fsrs_engine::FsrsInput {
+            stability: card.stability,
+            difficulty: card.difficulty,
+            rating,
+            reps: card.reps as u32,
+            lapses: card.lapses as u32,
+            last_review: card.last_review,
+        };
+        let fsrs_result = crate::fsrs_engine::calculate_schedule(fsrs_input)?;
+        
+        card.stability = fsrs_result.stability;
+        card.difficulty = fsrs_result.difficulty;
+        card.retrievability = fsrs_result.retrievability;
+        card.reps = fsrs_result.reps as i32;
+        card.lapses = fsrs_result.lapses as i32;
+        card.last_review = Some(Local::now().timestamp_millis());
+        card.next_review = fsrs_result.next_review;
+        card.state = 2; // Reviewed
+        
+        conn.execute(
+            "UPDATE flashcards SET
+                state = ?1, difficulty = ?2, stability = ?3, retrievability = ?4, reps = ?5, lapses = ?6, last_review = ?7, next_review = ?8
+             WHERE id = ?9",
+            params![
+                card.state,
+                card.difficulty,
+                card.stability,
+                card.retrievability,
+                card.reps,
+                card.lapses,
+                card.last_review,
+                card.next_review,
+                card.id
+            ],
+        ).map_err(|error| error.to_string())?;
+        
+        Ok(card)
+    }).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub fn list_whiteboard_data(state: State<AppState>) -> Result<serde_json::Value, String> {
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_ref().ok_or("database is not initialized")?;
+    
+    let mut stmt_items = conn.prepare("SELECT id, customTitle, type FROM items").map_err(|error| error.to_string())?;
+    let rows_items = stmt_items.query_map([], |row| {
+        Ok(serde_json::json!({
+            "id": row.get::<_, String>(0)?,
+            "title": row.get::<_, Option<String>>(1)?,
+            "type": row.get::<_, String>(2)?
+        }))
+    }).map_err(|error| error.to_string())?;
+    let items: Result<Vec<_>, _> = rows_items.collect();
+    let items = items.map_err(|error| error.to_string())?;
+    
+    let mut stmt_schedules = conn.prepare("SELECT id, title, type FROM schedules").map_err(|error| error.to_string())?;
+    let rows_schedules = stmt_schedules.query_map([], |row| {
+        Ok(serde_json::json!({
+            "id": row.get::<_, String>(0)?,
+            "title": row.get::<_, String>(1)?,
+            "type": row.get::<_, String>(2)?
+        }))
+    }).map_err(|error| error.to_string())?;
+    let schedules: Result<Vec<_>, _> = rows_schedules.collect();
+    let schedules = schedules.map_err(|error| error.to_string())?;
+    
+    Ok(serde_json::json!({
+        "items": items,
+        "schedules": schedules
+    }))
+}
+
 pub fn init_db(db_dir: &str) -> rusqlite::Result<Connection> {
     let resolved_dir = resolve_db_dir(db_dir)
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
@@ -197,7 +389,7 @@ fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
     )
 }
 
-fn query_schedules(conn: &Connection, start: i64, end: i64) -> rusqlite::Result<Vec<Schedule>> {
+pub fn query_schedules(conn: &Connection, start: i64, end: i64) -> rusqlite::Result<Vec<Schedule>> {
     let mut statement = conn.prepare(
         "SELECT id, item_id, title, start_time, end_time, type, status, focus_duration, created_at
          FROM schedules
@@ -235,7 +427,7 @@ fn validate_schedule_input(input: &ScheduleInput) -> Result<(), String> {
     Ok(())
 }
 
-fn today_range() -> (i64, i64) {
+pub fn today_range() -> (i64, i64) {
     let now = Local::now();
     let start_naive = now.date_naive().and_hms_opt(0, 0, 0).unwrap();
     let start = Local
@@ -246,7 +438,7 @@ fn today_range() -> (i64, i64) {
     (start.timestamp_millis(), end.timestamp_millis())
 }
 
-fn now_millis() -> i64 {
+pub fn now_millis() -> i64 {
     Local::now().timestamp_millis()
 }
 

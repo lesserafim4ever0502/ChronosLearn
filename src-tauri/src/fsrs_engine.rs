@@ -27,7 +27,7 @@ pub async fn calculate_card_fsrs(input: FsrsInput) -> Result<FsrsResult, String>
         .map_err(|error| error.to_string())?
 }
 
-fn calculate_schedule(input: FsrsInput) -> Result<FsrsResult, String> {
+pub fn calculate_schedule(input: FsrsInput) -> Result<FsrsResult, String> {
     if !(1..=4).contains(&input.rating) {
         return Err("rating must be between 1 and 4".to_string());
     }

@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - ZH: 新增可编辑任务池、新建任务、仅通过 grip 拖拽任务，以及可拖动的 ReactFlow 白板节点。
 - EN: Added due schedule reminders through the WebView notification API with local duplicate suppression.
 - ZH: 新增基于 WebView 通知 API 的到点日程提醒，并使用本地去重避免重复弹窗。
+- EN: Added a real FSRS review pipeline with Markdown card sync, due flashcard queries, review rating updates, and project planning docs under version control.
+- ZH: 新增真实 FSRS 复习链路，支持 Markdown 制卡同步、待复习闪卡查询、复习打分更新，并将项目规划文档纳入版本控制范围。
 
 ### Changed
 
@@ -35,6 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - ZH: 调整默认桌面窗口尺寸，使首次启动即可完整展示工作日视图。
 - EN: Aligned task input and add button sizing in the task pool.
 - ZH: 对齐任务池输入框与新增按钮的高度和布局。
+- EN: Replaced the sample active-recall card with a due flashcard queue and temporary Markdown root sync control.
+- ZH: 将主动回忆样例卡替换为真实待复习队列，并提供临时 Markdown 根目录同步控件。
 
 ### Fixed
 

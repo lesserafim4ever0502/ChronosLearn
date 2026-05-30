@@ -6,6 +6,10 @@ import {
   Schedule,
   ScheduleInput,
   upsertSchedule,
+  Flashcard,
+  scanAndSyncFlashcards,
+  listDueFlashcards,
+  reviewFlashcard,
 } from "../utils/tauriBridge";
 
 interface ReviewPool {
@@ -15,20 +19,25 @@ interface ReviewPool {
 
 interface ChronosState {
   schedules: Schedule[];
+  dueFlashcards: Flashcard[];
   reviewPool: ReviewPool;
   isLoading: boolean;
   initDatabase: (dbDir: string) => Promise<void>;
   loadTodaySchedules: () => Promise<void>;
   loadSchedulesBetween: (startTime: number, endTime: number) => Promise<void>;
   saveSchedule: (input: ScheduleInput) => Promise<Schedule>;
+  syncFlashcards: (rootDir: string) => Promise<number>;
+  loadDueFlashcards: () => Promise<void>;
+  rateFlashcard: (id: string, rating: number) => Promise<void>;
 }
 
 let latestScheduleRequest = 0;
 
 export const useChronosStore = create<ChronosState>((set, get) => ({
   schedules: [],
+  dueFlashcards: [],
   reviewPool: {
-    dueCount: 40,
+    dueCount: 0,
     title: "FSRS 今日复习任务",
   },
   isLoading: false,
@@ -76,5 +85,43 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
 
     set({ schedules: next.sort((a, b) => a.start_time - b.start_time) });
     return saved;
+  },
+
+  async syncFlashcards(rootDir) {
+    set({ isLoading: true });
+    try {
+      const count = await scanAndSyncFlashcards(rootDir);
+      await get().loadDueFlashcards();
+      return count;
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
+  async loadDueFlashcards() {
+    try {
+      const cards = await listDueFlashcards();
+      set({
+        dueFlashcards: cards,
+        reviewPool: {
+          dueCount: cards.length,
+          title: "FSRS 今日复习任务",
+        },
+      });
+    } catch (e) {
+      console.error("failed to load due flashcards:", e);
+    }
+  },
+
+  async rateFlashcard(id, rating) {
+    await reviewFlashcard(id, rating);
+    const remaining = get().dueFlashcards.filter((c) => c.id !== id);
+    set({
+      dueFlashcards: remaining,
+      reviewPool: {
+        dueCount: remaining.length,
+        title: "FSRS 今日复习任务",
+      },
+    });
   },
 }));
