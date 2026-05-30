@@ -1,6 +1,6 @@
 # Change Tracking
 
-Timestamp: 2026-05-30 12:47:19 CST (UTC+08:00)
+Timestamp: 2026-05-30 16:12:30 CST (UTC+08:00)
 
 Realtime source checked: live Shanghai time search result, `time.is/Shanghai`.
 
@@ -11,8 +11,8 @@ Realtime source checked: live Shanghai time search result, `time.is/Shanghai`.
 - `.gitignore`: L1-24 -> L1-25, +1 -0
 - `vite.config.ts`: L1-32 -> L1-33, +2 -1
 - `README.md`: L1-7 -> L1-75, +75 -7
-- `CHANGELOG.md`: L1-52 -> L1-56, +4 -0
-- `CHANGE_TRACKING.md`: L1-33 -> L1-33, +2 -2
+- `CHANGELOG.md`: L1-57 -> L1-137, +80 -0
+- `CHANGE_TRACKING.md`: L1-38 -> L1-40, +5 -2
 - `CODEMAP.md`: new file -> L1-38, +38 -0
 - `PRD.md`: new file -> L1-260, +260 -0
 - `development_plan.md`: new file -> L1-248, +248 -0
@@ -20,7 +20,7 @@ Realtime source checked: live Shanghai time search result, `time.is/Shanghai`.
 - `product_research.md`: new file -> L1-94, +94 -0
 - `src/App.tsx`: L1-286 -> L1-288, +4 -2
 - `src/App.css`: L1-61 -> L1-74, +13 -0
-- `src/components/CalendarGrid.tsx`: L1-851 -> L1-851, +1 -1
+- `src/components/CalendarGrid.tsx`: L1-1437 -> L1-1550, +113 -0
 - `src/components/CardReviewSession.tsx`: L1-65 -> L1-185, +156 -36
 - `src/components/FocusTimer.tsx`: new file -> L1-117, +117 -0
 - `src/components/WhiteboardCanvas.tsx`: new file -> L1-101, +101 -0

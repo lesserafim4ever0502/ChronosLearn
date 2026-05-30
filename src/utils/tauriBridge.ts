@@ -203,20 +203,62 @@ export async function reviewFlashcard(id: string, rating: number): Promise<Flash
 }
 
 export async function listWhiteboardData(): Promise<{
-  items: Array<{ id: string; title: string | null; type: string }>;
-  schedules: Array<{ id: string; title: string; type: string }>;
+  items: Array<{ id: string; title: string | null; type: string; x?: number | null; y?: number | null }>;
+  schedules: Array<{ id: string; title: string; type: string; x?: number | null; y?: number | null }>;
 }> {
   const fallback = {
     items: [
-      { id: "capture-note-1", title: "计算机网络原理", type: "note" },
-      { id: "capture-note-2", title: "FSRS 记忆曲线公式", type: "note" }
+      { id: "capture-note-1", title: "计算机网络原理", type: "note", x: 40, y: 0 },
+      { id: "capture-note-2", title: "FSRS 记忆曲线公式", type: "note", x: 40, y: 130 }
     ],
     schedules: [
-      { id: "schedule-1", title: "复印计算机网络三次握手", type: "srs_review" },
-      { id: "schedule-2", title: "设计 ChronosLearn 日历外壳", type: "normal" }
+      { id: "schedule-1", title: "复印计算机网络三次握手", type: "srs_review", x: 300, y: 0 },
+      { id: "schedule-2", title: "设计 ChronosLearn 日历外壳", type: "normal", x: 300, y: 120 }
     ]
   };
   return withMock("list_whiteboard_data", {}, fallback);
+}
+
+export async function saveWhiteboardPositions(
+  positions: Array<{ id: string; x: number; y: number }>,
+): Promise<void> {
+  return withMock("save_whiteboard_positions", { positions }, undefined);
+}
+
+export async function completeScheduleFocus(
+  scheduleId: string,
+  durationSeconds: number,
+): Promise<void> {
+  return withMock("complete_schedule_focus", { scheduleId, durationSeconds }, undefined);
+}
+
+export async function deleteSchedule(id: string): Promise<void> {
+  await withMock("delete_schedule", { id }, undefined);
+  if (import.meta.env.DEV) {
+    const schedules = readMockSchedules().filter((s) => s.id !== id);
+    window.localStorage.setItem(mockScheduleStorageKey, JSON.stringify(schedules));
+  }
+}
+
+export async function listFlashcardsByItem(itemId: string): Promise<Flashcard[]> {
+  const mockCards: Flashcard[] = [
+    {
+      id: "mock-due-1",
+      item_id: itemId,
+      front: "TCP 和 UDP 的核心区别是什么？",
+      back: "TCP 是面向连接的可靠传输，UDP 是无连接的尽力而为传输。",
+      state: 2,
+      difficulty: 3.2,
+      stability: 5.6,
+      retrievability: 0.9,
+      reps: 4,
+      lapses: 0,
+      last_review: Date.now() - 24 * 60 * 60 * 1000,
+      next_review: Date.now() + 3 * 24 * 60 * 60 * 1000,
+      created_at: Date.now() - 5 * 24 * 60 * 60 * 1000
+    }
+  ];
+  return withMock("list_flashcards_by_item", { itemId }, mockCards);
 }
 
 async function withMock<T>(

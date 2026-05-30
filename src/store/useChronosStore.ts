@@ -10,6 +10,11 @@ import {
   scanAndSyncFlashcards,
   listDueFlashcards,
   reviewFlashcard,
+  saveWhiteboardPositions,
+  completeScheduleFocus,
+  deleteSchedule as invokeDeleteSchedule,
+  listWhiteboardData,
+  listFlashcardsByItem,
 } from "../utils/tauriBridge";
 
 interface ReviewPool {
@@ -20,6 +25,7 @@ interface ReviewPool {
 interface ChronosState {
   schedules: Schedule[];
   dueFlashcards: Flashcard[];
+  items: Array<{ id: string; title: string | null; type: string }>;
   reviewPool: ReviewPool;
   isLoading: boolean;
   initDatabase: (dbDir: string) => Promise<void>;
@@ -29,6 +35,11 @@ interface ChronosState {
   syncFlashcards: (rootDir: string) => Promise<number>;
   loadDueFlashcards: () => Promise<void>;
   rateFlashcard: (id: string, rating: number) => Promise<void>;
+  saveNodePositions: (positions: Array<{ id: string; x: number; y: number }>) => Promise<void>;
+  completeFocus: (id: string, durationSeconds: number) => Promise<void>;
+  loadItems: () => Promise<void>;
+  removeSchedule: (id: string) => Promise<void>;
+  getFlashcardsByItem: (itemId: string) => Promise<Flashcard[]>;
 }
 
 let latestScheduleRequest = 0;
@@ -36,6 +47,7 @@ let latestScheduleRequest = 0;
 export const useChronosStore = create<ChronosState>((set, get) => ({
   schedules: [],
   dueFlashcards: [],
+  items: [],
   reviewPool: {
     dueCount: 0,
     title: "FSRS 今日复习任务",
@@ -44,6 +56,7 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
 
   async initDatabase(dbDir) {
     await invokeInitDatabase(dbDir);
+    await get().loadItems();
   },
 
   async loadTodaySchedules() {
@@ -92,6 +105,7 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
     try {
       const count = await scanAndSyncFlashcards(rootDir);
       await get().loadDueFlashcards();
+      await get().loadItems();
       return count;
     } finally {
       set({ isLoading: false });
@@ -123,5 +137,49 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
         title: "FSRS 今日复习任务",
       },
     });
+  },
+
+  async saveNodePositions(positions) {
+    await saveWhiteboardPositions(positions);
+  },
+
+  async completeFocus(id, durationSeconds) {
+    await completeScheduleFocus(id, durationSeconds);
+    const schedules = get().schedules;
+    const next = schedules.map((s) => {
+      if (s.id === id) {
+        return {
+          ...s,
+          status: "completed" as const,
+          focus_duration: s.focus_duration + durationSeconds,
+        };
+      }
+      return s;
+    });
+    set({ schedules: next });
+  },
+
+  async loadItems() {
+    try {
+      const data = await listWhiteboardData();
+      const mapped = data.items.map((it) => ({
+        id: it.id,
+        title: it.title,
+        type: it.type
+      }));
+      set({ items: mapped });
+    } catch (e) {
+      console.error("failed to load items in store:", e);
+    }
+  },
+
+  async removeSchedule(id) {
+    await invokeDeleteSchedule(id);
+    const remaining = get().schedules.filter((s) => s.id !== id);
+    set({ schedules: remaining });
+  },
+
+  async getFlashcardsByItem(itemId) {
+    return listFlashcardsByItem(itemId);
   },
 }));

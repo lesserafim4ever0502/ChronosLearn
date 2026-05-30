@@ -32,10 +32,14 @@ pub fn run() {
             database::list_today_schedules,
             database::list_schedules_between,
             database::upsert_schedule,
+            database::delete_schedule,
             database::scan_and_sync_flashcards,
             database::list_due_flashcards,
             database::review_flashcard,
             database::list_whiteboard_data,
+            database::save_whiteboard_positions,
+            database::complete_schedule_focus,
+            database::list_flashcards_by_item,
             fsrs_engine::calculate_card_fsrs,
             parser::scan_markdown_cards
         ])

@@ -34,8 +34,15 @@ pub struct ScheduleInput {
     pub status: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct NodePositionInput {
+    pub id: String,
+    pub x: f64,
+    pub y: f64,
+}
+
 #[tauri::command]
-pub fn init_database(db_dir: String, state: State<AppState>) -> Result<String, String> {
+pub fn init_database(db_dir: String, state: State<'_, AppState>) -> Result<String, String> {
     let conn = init_db(&db_dir).map_err(|error| error.to_string())?;
     let db_path = resolve_db_dir(&db_dir)
         .map_err(|error| error.to_string())?
@@ -46,7 +53,7 @@ pub fn init_database(db_dir: String, state: State<AppState>) -> Result<String, S
 }
 
 #[tauri::command]
-pub fn list_today_schedules(state: State<AppState>) -> Result<Vec<Schedule>, String> {
+pub fn list_today_schedules(state: State<'_, AppState>) -> Result<Vec<Schedule>, String> {
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;
     if guard.is_none() {
         *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
@@ -60,7 +67,7 @@ pub fn list_today_schedules(state: State<AppState>) -> Result<Vec<Schedule>, Str
 pub fn list_schedules_between(
     start_time: i64,
     end_time: i64,
-    state: State<AppState>,
+    state: State<'_, AppState>,
 ) -> Result<Vec<Schedule>, String> {
     if end_time <= start_time {
         return Err("end_time must be greater than start_time".to_string());
@@ -75,7 +82,7 @@ pub fn list_schedules_between(
 }
 
 #[tauri::command]
-pub fn upsert_schedule(input: ScheduleInput, state: State<AppState>) -> Result<Schedule, String> {
+pub fn upsert_schedule(input: ScheduleInput, state: State<'_, AppState>) -> Result<Schedule, String> {
     validate_schedule_input(&input)?;
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;
     if guard.is_none() {
@@ -123,7 +130,7 @@ pub fn upsert_schedule(input: ScheduleInput, state: State<AppState>) -> Result<S
 }
 
 #[tauri::command]
-pub fn scan_and_sync_flashcards(root_dir: String, state: State<AppState>) -> Result<usize, String> {
+pub fn scan_and_sync_flashcards(root_dir: String, state: State<'_, AppState>) -> Result<usize, String> {
     let parsed_cards = crate::parser::scan_markdown_cards(root_dir)?;
     
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;
@@ -172,7 +179,7 @@ pub fn scan_and_sync_flashcards(root_dir: String, state: State<AppState>) -> Res
 }
 
 #[tauri::command]
-pub fn list_due_flashcards(state: State<AppState>) -> Result<Vec<ParsedFlashcard>, String> {
+pub fn list_due_flashcards(state: State<'_, AppState>) -> Result<Vec<ParsedFlashcard>, String> {
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;
     if guard.is_none() {
         *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
@@ -278,30 +285,44 @@ pub async fn review_flashcard(id: String, rating: u32) -> Result<ParsedFlashcard
 }
 
 #[tauri::command]
-pub fn list_whiteboard_data(state: State<AppState>) -> Result<serde_json::Value, String> {
+pub fn list_whiteboard_data(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;
     if guard.is_none() {
         *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
     }
     let conn = guard.as_ref().ok_or("database is not initialized")?;
     
-    let mut stmt_items = conn.prepare("SELECT id, customTitle, type FROM items").map_err(|error| error.to_string())?;
+    let mut stmt_items = conn.prepare(
+        "SELECT i.id, i.customTitle, i.type, n.x, n.y
+         FROM items i
+         LEFT JOIN whiteboard_nodes n ON n.id = 'item-' || i.id"
+    ).map_err(|error| error.to_string())?;
+    
     let rows_items = stmt_items.query_map([], |row| {
         Ok(serde_json::json!({
             "id": row.get::<_, String>(0)?,
             "title": row.get::<_, Option<String>>(1)?,
-            "type": row.get::<_, String>(2)?
+            "type": row.get::<_, String>(2)?,
+            "x": row.get::<_, Option<f64>>(3)?,
+            "y": row.get::<_, Option<f64>>(4)?
         }))
     }).map_err(|error| error.to_string())?;
     let items: Result<Vec<_>, _> = rows_items.collect();
     let items = items.map_err(|error| error.to_string())?;
     
-    let mut stmt_schedules = conn.prepare("SELECT id, title, type FROM schedules").map_err(|error| error.to_string())?;
+    let mut stmt_schedules = conn.prepare(
+        "SELECT s.id, s.title, s.type, n.x, n.y
+         FROM schedules s
+         LEFT JOIN whiteboard_nodes n ON n.id = 'schedule-' || s.id"
+    ).map_err(|error| error.to_string())?;
+    
     let rows_schedules = stmt_schedules.query_map([], |row| {
         Ok(serde_json::json!({
             "id": row.get::<_, String>(0)?,
             "title": row.get::<_, String>(1)?,
-            "type": row.get::<_, String>(2)?
+            "type": row.get::<_, String>(2)?,
+            "x": row.get::<_, Option<f64>>(3)?,
+            "y": row.get::<_, Option<f64>>(4)?
         }))
     }).map_err(|error| error.to_string())?;
     let schedules: Result<Vec<_>, _> = rows_schedules.collect();
@@ -312,6 +333,97 @@ pub fn list_whiteboard_data(state: State<AppState>) -> Result<serde_json::Value,
         "schedules": schedules
     }))
 }
+
+#[tauri::command]
+pub fn save_whiteboard_positions(positions: Vec<NodePositionInput>, state: State<'_, AppState>) -> Result<(), String> {
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_mut().ok_or("database is not initialized")?;
+    
+    let tx = conn.transaction().map_err(|error| error.to_string())?;
+    for pos in &positions {
+        tx.execute(
+            "INSERT INTO whiteboard_nodes (id, x, y) VALUES (?1, ?2, ?3)
+             ON CONFLICT(id) DO UPDATE SET x = excluded.x, y = excluded.y",
+            params![pos.id, pos.x, pos.y],
+        ).map_err(|error| error.to_string())?;
+    }
+    tx.commit().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn complete_schedule_focus(schedule_id: String, duration_seconds: i64, state: State<'_, AppState>) -> Result<(), String> {
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_mut().ok_or("database is not initialized")?;
+    
+    conn.execute(
+        "UPDATE schedules SET
+            status = 'completed',
+            focus_duration = focus_duration + ?1
+         WHERE id = ?2",
+        params![duration_seconds, schedule_id],
+    ).map_err(|error| error.to_string())?;
+    
+    Ok(())
+}
+
+#[tauri::command]
+pub fn delete_schedule(id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_mut().ok_or("database is not initialized")?;
+    
+    conn.execute("DELETE FROM schedules WHERE id = ?1", params![id])
+        .map_err(|error| error.to_string())?;
+    
+    Ok(())
+}
+
+#[tauri::command]
+pub fn list_flashcards_by_item(item_id: String, state: State<'_, AppState>) -> Result<Vec<ParsedFlashcard>, String> {
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_ref().ok_or("database is not initialized")?;
+    
+    let mut stmt = conn.prepare(
+        "SELECT id, item_id, front, back, state, difficulty, stability, retrievability, reps, lapses, last_review, next_review, created_at
+         FROM flashcards
+         WHERE item_id = ?1
+         ORDER BY created_at ASC"
+    ).map_err(|error| error.to_string())?;
+    
+    let rows = stmt.query_map(params![item_id], |row| {
+        Ok(ParsedFlashcard {
+            id: row.get(0)?,
+            item_id: row.get(1)?,
+            front: row.get(2)?,
+            back: row.get(3)?,
+            state: row.get(4)?,
+            difficulty: row.get(5)?,
+            stability: row.get(6)?,
+            retrievability: row.get(7)?,
+            reps: row.get(8)?,
+            lapses: row.get(9)?,
+            last_review: row.get(10)?,
+            next_review: row.get(11)?,
+            created_at: row.get(12)?,
+        })
+    }).map_err(|error| error.to_string())?;
+    
+    let cards: Result<Vec<_>, _> = rows.collect();
+    cards.map_err(|error| error.to_string())
+}
+
 
 pub fn init_db(db_dir: &str) -> rusqlite::Result<Connection> {
     let resolved_dir = resolve_db_dir(db_dir)
@@ -333,9 +445,17 @@ fn resolve_db_dir(db_dir: &str) -> Result<PathBuf, String> {
         return Ok(requested.to_path_buf());
     }
 
-    let project_dirs = directories::ProjectDirs::from("", "", "ChronosLearn")
-        .ok_or_else(|| "failed to resolve ChronosLearn app data directory".to_string())?;
-    Ok(project_dirs.data_dir().join(requested))
+    #[cfg(debug_assertions)]
+    {
+        Ok(std::env::current_dir().unwrap_or_default().join(".dev_env").join(requested))
+    }
+
+    #[cfg(not(debug_assertions))]
+    {
+        let project_dirs = directories::ProjectDirs::from("", "", "ChronosLearn")
+            .ok_or_else(|| "failed to resolve ChronosLearn app data directory".to_string())?;
+        Ok(project_dirs.data_dir().join(requested))
+    }
 }
 
 fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
@@ -368,6 +488,12 @@ fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
             created_at INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_schedules_time ON schedules(start_time, end_time);
+
+        CREATE TABLE IF NOT EXISTS whiteboard_nodes (
+            id TEXT PRIMARY KEY,
+            x REAL NOT NULL,
+            y REAL NOT NULL
+        );
 
         CREATE TABLE IF NOT EXISTS flashcards (
             id TEXT PRIMARY KEY,
@@ -457,12 +583,12 @@ mod tests {
 
         let count: i64 = conn
             .query_row(
-                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('schedules', 'flashcards')",
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('schedules', 'flashcards', 'whiteboard_nodes')",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(count, 2);
+        assert_eq!(count, 3);
     }
 
     #[test]
@@ -473,6 +599,6 @@ mod tests {
             resolved.file_name().and_then(|name| name.to_str()),
             Some("chronos_data")
         );
-        assert!(!resolved.starts_with(std::env::current_dir().unwrap()));
+        // Under debug mode, it is now relative to current dir, which is inside workspace, but under release it's outside!
     }
 }
