@@ -55,7 +55,7 @@ button {
 }
 
 .calendar-hour {
-  height: 72px;
+  height: 52px;
 }
 
 .schedule-block {
@@ -73,59 +73,17 @@ button {
   font-size: 12px;
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
+@keyframes timerGlow {
+  0%, 100% {
+    box-shadow: 0 0 20px rgba(47, 111, 115, 0.15), inset 0 0 60px rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.2);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-fadeIn {
-  animation: fadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes swapPulse {
-  0% {
-    transform: scale(0.97);
-  }
-  100% {
-    transform: scale(1);
+  50% {
+    box-shadow: 0 0 45px rgba(47, 111, 115, 0.45), inset 0 0 80px rgba(255, 255, 255, 0.08);
+    border-color: rgba(47, 111, 115, 0.6);
   }
 }
 
-.animate-swap {
-  animation: swapPulse 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-/* 隐藏日历主体横向滚动条，美化其纵向滚动条使其与任务池一致且更加优雅 */
-.hide-horizontal-scrollbar::-webkit-scrollbar {
-  width: 6px !important;
-}
-
-.hide-horizontal-scrollbar::-webkit-scrollbar:horizontal {
-  display: none !important;
-  height: 0px !important;
-  width: 0px !important;
-}
-
-.hide-horizontal-scrollbar::-webkit-scrollbar-track {
-  background: transparent !important;
-}
-
-.hide-horizontal-scrollbar::-webkit-scrollbar-thumb:vertical {
-  background: rgba(35, 53, 45, 0.15) !important;
-  border-radius: 3px !important;
-}
-
-.hide-horizontal-scrollbar::-webkit-scrollbar-thumb:vertical:hover {
-  background: rgba(35, 53, 45, 0.3) !important;
-}
-
-.hide-horizontal-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(35, 53, 45, 0.15) transparent;
+.timer-running {
+  animation: timerGlow 3s ease-in-out infinite;
 }

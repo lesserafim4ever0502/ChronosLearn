@@ -3,7 +3,6 @@ import { Pause, Play, Waves, X } from "lucide-react";
 import { Schedule } from "../utils/tauriBridge";
 import { useChronosStore } from "../store/useChronosStore";
 
-// Set classic 25 minutes Pomodoro
 const focusSeconds = 25 * 60;
 
 export default function FocusTimer({
@@ -13,19 +12,58 @@ export default function FocusTimer({
   schedule: Schedule;
   onClose: () => void;
 }) {
-  // Use shorter 5 seconds in development mode for easy instant testing if user requests, 
-  // but let's keep it classic and explain how to test easily, or support short duration.
-  // Wait, let's make it so that if the schedule title contains "test-pomodoro", we set it to 5 seconds!
-  // This is a GENIUS developer shortcut that lets them test the full SQLite completion in 5 seconds without changing the product default Pomodoro time!
-  const isDevShortcut = schedule.title.toLowerCase().includes("test");
-  const initialDuration = isDevShortcut ? 5 : focusSeconds;
+  const { saveSchedule } = useChronosStore();
 
-  const [remaining, setRemaining] = useState(initialDuration);
+  // Capture the initial focus duration when the component mounts
+  const startFocusDurationRef = useRef(schedule.focus_duration);
+  const initialRemaining = useMemo(() => {
+    return Math.max(0, focusSeconds - startFocusDurationRef.current);
+  }, []);
+
+  const [remaining, setRemaining] = useState(initialRemaining);
   const [isRunning, setIsRunning] = useState(true);
   const [sound, setSound] = useState<"none" | "rain" | "waves" | "forest">("none");
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const { completeFocus } = useChronosStore();
 
+  // We use references to always access the latest values in asynchronous callbacks and cleanups
+  const remainingRef = useRef(remaining);
+  useEffect(() => {
+    remainingRef.current = remaining;
+  }, [remaining]);
+
+  // Track the total elapsed seconds that have already been saved to the DB
+  const savedElapsedRef = useRef(0);
+
+  // Core function to save the elapsed focus duration to the DB
+  const saveProgress = async (currentRemaining: number) => {
+    const totalElapsed = initialRemaining - currentRemaining;
+    const unsavedElapsed = totalElapsed - savedElapsedRef.current;
+    if (unsavedElapsed <= 0) return;
+
+    // Immediately mark as saved to prevent double-saving race conditions
+    savedElapsedRef.current = totalElapsed;
+
+    const newDuration = startFocusDurationRef.current + totalElapsed;
+    const isCompleted = newDuration >= focusSeconds;
+
+    try {
+      await saveSchedule({
+        id: schedule.id,
+        title: schedule.title,
+        start_time: schedule.start_time,
+        end_time: schedule.end_time,
+        type: schedule.type,
+        status: isCompleted ? "completed" : schedule.status,
+        focus_duration: newDuration,
+      });
+    } catch (error) {
+      // Rollback on failure
+      savedElapsedRef.current -= unsavedElapsed;
+      console.error("Failed to save focus progress:", error);
+    }
+  };
+
+  // Timer tick effect
   useEffect(() => {
     if (!isRunning) return;
 
@@ -36,33 +74,42 @@ export default function FocusTimer({
     return () => window.clearInterval(interval);
   }, [isRunning]);
 
+  // Completion effect
   useEffect(() => {
     if (remaining !== 0) return;
     setIsRunning(false);
+  }, [remaining]);
 
-    // Call database Pomodoro completion transaction
-    void completeFocus(schedule.id, initialDuration);
-
-    // native Windows system notification
-    try {
-      if ("Notification" in window && Notification.permission === "granted") {
-        new Notification("ChronosLearn 专注完成！", {
-          body: `🎉 恭喜！您已成功完成时间块 [${schedule.title}] 的专注！成果已载入本地 SQLite 库。`,
-        });
-      } else if ("Notification" in window && Notification.permission === "default") {
-        void Notification.requestPermission().then((permission) => {
-          if (permission === "granted") {
-            new Notification("ChronosLearn 专注完成！", {
-              body: `🎉 恭喜！您已成功完成时间块 [${schedule.title}] 的专注！成果已载入本地 SQLite 库。`,
-            });
-          }
-        });
-      }
-    } catch (e) {
-      console.log("failed to trigger native notification", e);
+  // Periodic and Pause-state saving effect
+  useEffect(() => {
+    if (!isRunning) {
+      // Save immediately when paused
+      void saveProgress(remainingRef.current);
+      return;
     }
-  }, [remaining, schedule, completeFocus, initialDuration]);
 
+    const interval = window.setInterval(() => {
+      void saveProgress(remainingRef.current);
+    }, 5000);
+
+    return () => window.clearInterval(interval);
+  }, [isRunning]);
+
+  // Unmount saving and audio cleanup effect
+  useEffect(() => {
+    return () => {
+      // Unmount cleanup: save remaining time
+      void saveProgress(remainingRef.current);
+
+      const audio = audioRef.current;
+      if (!audio) return;
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+    };
+  }, []);
+
+  // Sound effect
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -79,16 +126,6 @@ export default function FocusTimer({
     void audio.play().catch(() => undefined);
   }, [sound]);
 
-  useEffect(() => {
-    return () => {
-      const audio = audioRef.current;
-      if (!audio) return;
-      audio.pause();
-      audio.removeAttribute("src");
-      audio.load();
-    };
-  }, []);
-
   const label = useMemo(() => {
     const minutes = Math.floor(remaining / 60);
     const seconds = remaining % 60;
@@ -97,29 +134,35 @@ export default function FocusTimer({
       .padStart(2, "0")}`;
   }, [remaining]);
 
+  const handleClose = async () => {
+    setIsRunning(false);
+    await saveProgress(remaining);
+    onClose();
+  };
+
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-[#101410]/95 px-5 text-white">
       <button
         aria-label="关闭"
-        className="absolute right-5 top-5 grid size-10 place-items-center rounded-md border border-white/20 text-white/80 hover:bg-white/10"
-        onClick={onClose}
+        className="absolute right-5 top-5 grid size-10 place-items-center rounded-md border border-white/20 text-white/80 hover:bg-white/10 transition"
+        onClick={handleClose}
         type="button"
       >
         <X size={20} />
       </button>
 
-      <section className="w-full max-w-md text-center animate-fadeIn">
-        <p className="mb-3 text-sm uppercase tracking-[0.24em] text-[#2f6f73] font-bold">
-          Focus Session {isDevShortcut ? "(调试加速版: 5秒)" : ""}
+      <section className="w-full max-w-md text-center">
+        <p className="mb-3 text-sm uppercase tracking-[0.24em] text-white/55">
+          Focus Session
         </p>
-        <h2 className="mb-8 text-2xl font-bold">{schedule.title}</h2>
-        <div className="mx-auto grid size-64 place-items-center rounded-full border border-white/10 bg-white/[0.02] shadow-[inset_0_0_60px_rgba(255,255,255,0.03)] hover:border-white/20 transition-colors duration-500">
+        <h2 className="mb-8 text-xl font-semibold text-white/90">{schedule.title}</h2>
+        <div className={`mx-auto grid size-64 place-items-center rounded-full border border-white/20 bg-white/[0.03] transition-all duration-500 ${isRunning ? "timer-running" : "shadow-[inset_0_0_60px_rgba(255,255,255,0.05)]"}`}>
           <span className="text-6xl font-semibold tabular-nums">{label}</span>
         </div>
 
         <div className="mt-8 flex items-center justify-center gap-3">
           <button
-            className="inline-flex h-11 items-center gap-2 rounded-lg bg-white px-5 text-sm font-semibold text-[#101410] shadow transition hover:bg-white/90 active:scale-95"
+            className="inline-flex items-center gap-2 rounded-md bg-white px-4 py-2 text-sm font-medium text-[#101410] hover:bg-white/90 active:scale-95 transition"
             onClick={() => setIsRunning((value) => !value)}
             type="button"
           >
@@ -127,7 +170,7 @@ export default function FocusTimer({
             {isRunning ? "暂停" : "继续"}
           </button>
           <select
-            className="h-11 rounded-lg border border-white/20 bg-[#1d241f] px-4 text-sm text-white outline-none focus:border-white/40"
+            className="rounded-md border border-white/20 bg-[#1d241f] px-3 py-2 text-sm text-white hover:border-white/40 focus:outline-none transition"
             onChange={(event) => setSound(event.target.value as typeof sound)}
             value={sound}
           >
@@ -138,11 +181,11 @@ export default function FocusTimer({
           </select>
         </div>
 
-        <div className="mt-6 inline-flex items-center gap-2 text-xs text-white/45">
-          <Waves size={14} className="text-[#2f6f73]" />
-          白噪音资源已支持 preload，并在退出专注时彻底释放硬声卡。
+        <div className="mt-5 inline-flex items-center gap-2 text-sm text-white/55">
+          <Waves size={15} />
+          Audio 会在退出时显式释放。
         </div>
-        <audio ref={audioRef} preload="auto" />
+        <audio ref={audioRef} />
       </section>
     </div>
   );

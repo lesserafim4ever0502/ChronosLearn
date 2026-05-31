@@ -23,6 +23,7 @@ export interface ScheduleInput {
   end_time: number;
   type: ScheduleType;
   status?: ScheduleStatus;
+  focus_duration?: number;
 }
 
 export interface Flashcard {
@@ -59,6 +60,32 @@ export interface FsrsResult {
   next_review: number;
 }
 
+export interface WhiteboardItem {
+  id: string;
+  title: string | null;
+  type: string;
+  x?: number | null;
+  y?: number | null;
+}
+
+export interface WhiteboardSchedule {
+  id: string;
+  title: string;
+  type: string;
+  item_id?: string | null;
+  start_time?: number;
+  end_time?: number;
+  status?: ScheduleStatus;
+  focus_duration?: number;
+  x?: number | null;
+  y?: number | null;
+}
+
+export interface WhiteboardData {
+  items: WhiteboardItem[];
+  schedules: WhiteboardSchedule[];
+}
+
 const now = Date.now();
 const mockSchedules: Schedule[] = [
   {
@@ -85,6 +112,40 @@ const mockSchedules: Schedule[] = [
   },
 ];
 const mockScheduleStorageKey = "chronoslearn.mockSchedules";
+const mockFlashcardStorageKey = "chronoslearn.mockFlashcards";
+const mockWhiteboardPositionStorageKey = "chronoslearn.mockWhiteboardPositions";
+const mockFlashcards: Flashcard[] = [
+  {
+    id: "mock-note#0",
+    item_id: "mock-note",
+    front: "TCP 和 UDP 的核心区别是什么？",
+    back: "TCP 是面向连接的可靠传输，UDP 是无连接的尽力而为传输。",
+    state: 0,
+    difficulty: 0,
+    stability: 0,
+    retrievability: 0,
+    reps: 0,
+    lapses: 0,
+    last_review: null,
+    next_review: now - 1_000,
+    created_at: now,
+  },
+  {
+    id: "mock-note#1",
+    item_id: "mock-note",
+    front: "在计算机网络中，[...] 用于建立 TCP 连接。",
+    back: "三次握手",
+    state: 0,
+    difficulty: 0,
+    stability: 0,
+    retrievability: 0,
+    reps: 0,
+    lapses: 0,
+    last_review: null,
+    next_review: now - 1_000,
+    created_at: now,
+  },
+];
 
 export async function initDatabase(dbDir: string) {
   return withMock("init_database", { dbDir }, `${dbDir}/metadata.db`);
@@ -109,16 +170,19 @@ export async function listSchedulesBetween(
 }
 
 export async function upsertSchedule(input: ScheduleInput): Promise<Schedule> {
-  const fallback = {
+  const stored = readMockSchedules();
+  const existing = input.id ? stored.find((item) => item.id === input.id) : null;
+
+  const fallback: Schedule = {
     id: input.id ?? crypto.randomUUID(),
     item_id: input.item_id ?? null,
     title: input.title,
     start_time: input.start_time,
     end_time: input.end_time,
     type: input.type,
-    status: input.status ?? "pending",
-    focus_duration: 0,
-    created_at: Date.now(),
+    status: (input.status ?? existing?.status ?? "pending") as ScheduleStatus,
+    focus_duration: input.focus_duration !== undefined ? input.focus_duration : (existing?.focus_duration ?? 0),
+    created_at: existing?.created_at ?? Date.now(),
   };
 
   const saved = await withMock("upsert_schedule", { input }, fallback);
@@ -144,84 +208,68 @@ export async function scanMarkdownCards(rootDir: string): Promise<Flashcard[]> {
 }
 
 export async function scanAndSyncFlashcards(rootDir: string): Promise<number> {
-  return withMock("scan_and_sync_flashcards", { rootDir }, 4);
+  const cards = await withMock("sync_markdown_cards", { rootDir }, readMockFlashcards());
+  if (import.meta.env.DEV) {
+    window.localStorage.setItem(mockFlashcardStorageKey, JSON.stringify(cards));
+  }
+  return cards.length;
 }
 
 export async function listDueFlashcards(): Promise<Flashcard[]> {
-  const mockDue: Flashcard[] = [
-    {
-      id: "mock-due-1",
-      item_id: "mock-note",
-      front: "TCP 和 UDP 的核心区别是什么？",
-      back: "TCP 是面向连接的可靠传输，UDP 是无连接的尽力而为传输。",
-      state: 0,
-      difficulty: 0,
-      stability: 0,
-      retrievability: 0,
-      reps: 0,
-      lapses: 0,
-      last_review: null,
-      next_review: Date.now(),
-      created_at: Date.now()
-    },
-    {
-      id: "mock-due-2",
-      item_id: "mock-note",
-      front: "在计算机网络中，[...] 用于建立TCP连接，而四次挥手用于断开连接。",
-      back: "三次握手",
-      state: 0,
-      difficulty: 0,
-      stability: 0,
-      retrievability: 0,
-      reps: 0,
-      lapses: 0,
-      last_review: null,
-      next_review: Date.now(),
-      created_at: Date.now()
-    }
-  ];
-  return withMock("list_due_flashcards", {}, mockDue);
+  return withMock(
+    "list_due_flashcards",
+    {},
+    readMockFlashcards()
+      .filter((card) => card.next_review <= Date.now())
+      .sort((a, b) => a.next_review - b.next_review),
+  );
 }
 
 export async function reviewFlashcard(id: string, rating: number): Promise<Flashcard> {
-  const fallback: Flashcard = {
+  const card = readMockFlashcards().find((item) => item.id === id) ?? {
+    ...mockFlashcards[0],
     id,
-    item_id: "mock-note",
-    front: "TCP 和 UDP 的核心区别是什么？",
-    back: "TCP 是面向连接 of 可靠传输，UDP 是无连接 of 尽力而为传输。",
-    state: 2,
-    difficulty: 4.5,
-    stability: 2.1,
-    retrievability: 0.9,
-    reps: 1,
-    lapses: rating <= 1 ? 1 : 0,
-    last_review: Date.now(),
-    next_review: Date.now() + 24 * 60 * 60 * 1000,
-    created_at: Date.now()
   };
-  return withMock("review_flashcard", { id, rating }, fallback);
+  const fallback = applyMockReview(card, rating);
+  const reviewed = await withMock("review_flashcard", { cardId: id, rating }, fallback);
+  if (import.meta.env.DEV) {
+    writeMockFlashcard(reviewed);
+  }
+  return reviewed;
 }
 
-export async function listWhiteboardData(): Promise<{
-  items: Array<{ id: string; title: string | null; type: string; x?: number | null; y?: number | null }>;
-  schedules: Array<{ id: string; title: string; type: string; x?: number | null; y?: number | null }>;
-}> {
-  const fallback = {
+export async function listWhiteboardData(): Promise<WhiteboardData> {
+  const fallback: WhiteboardData = {
     items: [
       { id: "capture-note-1", title: "计算机网络原理", type: "note", x: 40, y: 0 },
-      { id: "capture-note-2", title: "FSRS 记忆曲线公式", type: "note", x: 40, y: 130 }
+      { id: "capture-note-2", title: "FSRS 记忆曲线公式", type: "note", x: 40, y: 130 },
     ],
-    schedules: [
-      { id: "schedule-1", title: "复印计算机网络三次握手", type: "srs_review", x: 300, y: 0 },
-      { id: "schedule-2", title: "设计 ChronosLearn 日历外壳", type: "normal", x: 300, y: 120 }
-    ]
+    schedules: readMockSchedules().map((schedule, index) => ({
+      id: schedule.id,
+      title: schedule.title,
+      type: schedule.type,
+      item_id: schedule.item_id,
+      start_time: schedule.start_time,
+      end_time: schedule.end_time,
+      status: schedule.status,
+      focus_duration: schedule.focus_duration,
+      x: 320,
+      y: index * 120,
+    })),
   };
-  return withMock("list_whiteboard_data", {}, fallback);
+
+  return withMock("list_whiteboard_data", {}, applyMockWhiteboardPositions(fallback));
 }
 
 export async function saveWhiteboardPositions(
   positions: Array<{ id: string; x: number; y: number }>,
 ): Promise<void> {
+  if (import.meta.env.DEV) {
+    window.localStorage.setItem(
+      mockWhiteboardPositionStorageKey,
+      JSON.stringify(positions),
+    );
+  }
   return withMock("save_whiteboard_positions", { positions }, undefined);
 }
 
@@ -229,36 +277,35 @@ export async function completeScheduleFocus(
   scheduleId: string,
   durationSeconds: number,
 ): Promise<void> {
-  return withMock("complete_schedule_focus", { scheduleId, durationSeconds }, undefined);
+  const schedule = readMockSchedules().find((item) => item.id === scheduleId);
+  if (schedule && import.meta.env.DEV) {
+    writeMockSchedule({
+      ...schedule,
+      status: "completed",
+      focus_duration: schedule.focus_duration + durationSeconds,
+    });
+  }
+  return withMock(
+    "complete_schedule_focus",
+    { scheduleId, durationSeconds },
+    undefined,
+  );
 }
 
 export async function deleteSchedule(id: string): Promise<void> {
   await withMock("delete_schedule", { id }, undefined);
   if (import.meta.env.DEV) {
-    const schedules = readMockSchedules().filter((s) => s.id !== id);
+    const schedules = readMockSchedules().filter((schedule) => schedule.id !== id);
     window.localStorage.setItem(mockScheduleStorageKey, JSON.stringify(schedules));
   }
 }
 
 export async function listFlashcardsByItem(itemId: string): Promise<Flashcard[]> {
-  const mockCards: Flashcard[] = [
-    {
-      id: "mock-due-1",
-      item_id: itemId,
-      front: "TCP 和 UDP 的核心区别是什么？",
-      back: "TCP 是面向连接的可靠传输，UDP 是无连接的尽力而为传输。",
-      state: 2,
-      difficulty: 3.2,
-      stability: 5.6,
-      retrievability: 0.9,
-      reps: 4,
-      lapses: 0,
-      last_review: Date.now() - 24 * 60 * 60 * 1000,
-      next_review: Date.now() + 3 * 24 * 60 * 60 * 1000,
-      created_at: Date.now() - 5 * 24 * 60 * 60 * 1000
-    }
-  ];
-  return withMock("list_flashcards_by_item", { itemId }, mockCards);
+  return withMock(
+    "list_flashcards_by_item",
+    { itemId },
+    readMockFlashcards().filter((card) => card.item_id === itemId),
+  );
 }
 
 async function withMock<T>(
@@ -300,4 +347,59 @@ function writeMockSchedule(schedule: Schedule) {
     ? schedules.map((item) => (item.id === schedule.id ? schedule : item))
     : [...schedules, schedule];
   window.localStorage.setItem(mockScheduleStorageKey, JSON.stringify(next));
+}
+
+function readMockFlashcards() {
+  const stored = window.localStorage.getItem(mockFlashcardStorageKey);
+  if (!stored) return mockFlashcards;
+
+  try {
+    return JSON.parse(stored) as Flashcard[];
+  } catch {
+    return mockFlashcards;
+  }
+}
+
+function writeMockFlashcard(card: Flashcard) {
+  const cards = readMockFlashcards();
+  const next = cards.some((item) => item.id === card.id)
+    ? cards.map((item) => (item.id === card.id ? card : item))
+    : [...cards, card];
+  window.localStorage.setItem(mockFlashcardStorageKey, JSON.stringify(next));
+}
+
+function applyMockReview(card: Flashcard, rating: number): Flashcard {
+  return {
+    ...card,
+    state: rating === 1 ? (card.reps > 0 ? 3 : 1) : 2,
+    difficulty: Math.max(1, card.difficulty || 4),
+    stability: Math.max(card.stability, 1) + rating,
+    retrievability: card.last_review ? 0.9 : 1,
+    reps: card.reps + 1,
+    lapses: card.lapses + (rating === 1 ? 1 : 0),
+    last_review: Date.now(),
+    next_review: Date.now() + 24 * 60 * 60 * 1000,
+  };
+}
+
+function applyMockWhiteboardPositions(data: WhiteboardData): WhiteboardData {
+  const stored = window.localStorage.getItem(mockWhiteboardPositionStorageKey);
+  if (!stored) return data;
+
+  try {
+    const positions = JSON.parse(stored) as Array<{ id: string; x: number; y: number }>;
+    const positionById = new Map(positions.map((position) => [position.id, position]));
+    return {
+      items: data.items.map((item) => {
+        const position = positionById.get(`item-${item.id}`);
+        return position ? { ...item, x: position.x, y: position.y } : item;
+      }),
+      schedules: data.schedules.map((schedule) => {
+        const position = positionById.get(`schedule-${schedule.id}`);
+        return position ? { ...schedule, x: position.x, y: position.y } : schedule;
+      }),
+    };
+  } catch {
+    return data;
+  }
 }

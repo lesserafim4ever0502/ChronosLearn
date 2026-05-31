@@ -10,8 +10,46 @@ import {
   type Node,
 } from "@xyflow/react";
 import { X, Sparkles, Loader2, BookOpen } from "lucide-react";
+import dagre from "dagre";
 import { listWhiteboardData, Flashcard } from "../utils/tauriBridge";
 import { useChronosStore } from "../store/useChronosStore";
+import { CustomNoteNode, CustomScheduleNode } from "./WhiteboardCustomNodes";
+
+const nodeTypes = {
+  noteNode: CustomNoteNode,
+  scheduleNode: CustomScheduleNode,
+};
+
+const dagreGraph = new dagre.graphlib.Graph();
+dagreGraph.setDefaultEdgeLabel(() => ({}));
+
+const getLayoutedElements = (nodes: Node[], edges: Edge[]) => {
+  dagreGraph.setGraph({ rankdir: "LR", nodesep: 80, ranksep: 120 });
+
+  nodes.forEach((node) => {
+    // 预估节点宽高
+    dagreGraph.setNode(node.id, { width: 220, height: 100 });
+  });
+
+  edges.forEach((edge) => {
+    dagreGraph.setEdge(edge.source, edge.target);
+  });
+
+  dagre.layout(dagreGraph);
+
+  nodes.forEach((node) => {
+    const nodeWithPosition = dagreGraph.node(node.id);
+    // 只对尚未保存坐标的节点进行自动布局
+    if (node.position.x === 0 && node.position.y === 0 && !node.data.hasManualPosition) {
+      node.position = {
+        x: nodeWithPosition.x - 220 / 2,
+        y: nodeWithPosition.y - 100 / 2,
+      };
+    }
+  });
+
+  return { nodes, edges };
+};
 
 export default function WhiteboardCanvas() {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -36,46 +74,41 @@ export default function WhiteboardCanvas() {
         const dynamicNodes: Node[] = [];
         const dynamicEdges: Edge[] = [];
 
-        // Render notes (items) in first column (if no x, y)
-        rawData.items.forEach((item, index) => {
-          const defaultX = 40;
-          const defaultY = index * 130;
+        // 插入测试使用的 Mock 数据，方便 UI 调试
+        if (rawData.items.length === 0 && rawData.schedules.length === 0) {
+          rawData.items = [
+            { id: "mock-item-1", title: "量子力学基础", type: "note" },
+            { id: "mock-item-2", title: "React 源码解析", type: "note" },
+            { id: "mock-item-3", title: "如何保持专注与心流", type: "note" },
+          ];
+          rawData.schedules = [
+            { id: "mock-sch-1", title: "复习量子力学", type: "srs_review", start_time: 0, end_time: 0, status: "pending", focus_duration: 0, item_id: "mock-item-1" },
+            { id: "mock-sch-2", title: "整理 React 笔记", type: "normal", start_time: 0, end_time: 0, status: "pending", focus_duration: 0, item_id: "mock-item-2" },
+            { id: "mock-sch-3", title: "阅读心流理论", type: "normal", start_time: 0, end_time: 0, status: "pending", focus_duration: 0, item_id: "mock-item-3" },
+          ];
+        }
+
+        // Render notes (items)
+        rawData.items.forEach((item) => {
+          const hasManual = item.x !== undefined && item.y !== undefined;
           dynamicNodes.push({
             id: `item-${item.id}`,
-            position: { x: item.x ?? defaultX, y: item.y ?? defaultY },
-            data: { label: `📝 [Note] ${item.title || "Untitled"}` },
-            style: {
-              background: "#fffdf9",
-              border: "1px solid #cfc7b6",
-              borderRadius: "10px",
-              padding: "12px",
-              fontWeight: "600",
-              color: "#23352d",
-              boxShadow: "0 2px 4px rgba(0,0,0,0.05)",
-              width: 180
-            }
+            type: "noteNode",
+            position: { x: item.x ?? 0, y: item.y ?? 0 },
+            data: { label: `📝 [Note] ${item.title || "Untitled"}`, hasManualPosition: hasManual },
           });
         });
 
-        // Render schedules in second column (if no x, y)
-        rawData.schedules.forEach((sch, index) => {
+        // Render schedules
+        rawData.schedules.forEach((sch) => {
           const isSrs = sch.type === "srs_review";
-          const defaultX = 300;
-          const defaultY = index * 120;
+          const hasManual = sch.x !== undefined && sch.y !== undefined;
+          
           dynamicNodes.push({
             id: `schedule-${sch.id}`,
-            position: { x: sch.x ?? defaultX, y: sch.y ?? defaultY },
-            data: { label: `${isSrs ? "💡 SRS" : "📅 Task"} - ${sch.title}` },
-            style: {
-              background: isSrs ? "#bc5f4d" : "#2f6f73",
-              border: "1px solid rgba(0,0,0,0.15)",
-              borderRadius: "10px",
-              padding: "12px",
-              fontWeight: "600",
-              color: "#ffffff",
-              boxShadow: "0 2px 4px rgba(0,0,0,0.05)",
-              width: 220
-            }
+            type: "scheduleNode",
+            position: { x: sch.x ?? 0, y: sch.y ?? 0 },
+            data: { label: `${isSrs ? "💡 SRS" : "📅 Task"} - ${sch.title}`, hasManualPosition: hasManual },
           });
 
           // Link schedule to notes if relevant titles match
@@ -88,7 +121,7 @@ export default function WhiteboardCanvas() {
                 source: `item-${item.id}`,
                 target: `schedule-${sch.id}`,
                 animated: isSrs,
-                style: { stroke: isSrs ? "#bc5f4d" : "#2f6f73", strokeWidth: 2 }
+                style: { stroke: isSrs ? "#bc5f4d" : "#2f6f73", strokeWidth: 2, opacity: 0.6 }
               });
             }
           });
@@ -97,12 +130,14 @@ export default function WhiteboardCanvas() {
         // Add a default connector node if empty
         if (dynamicNodes.length === 0) {
           dynamicNodes.push(
-            { id: "1", position: { x: 100, y: 100 }, data: { label: "No cards yet. Start dragging notes!" } }
+            { id: "1", type: "noteNode", position: { x: 100, y: 100 }, data: { label: "No cards yet. Start dragging notes!", hasManualPosition: true } }
           );
         }
 
-        setNodes(dynamicNodes);
-        setEdges(dynamicEdges);
+        const { nodes: layoutedNodes, edges: layoutedEdges } = getLayoutedElements(dynamicNodes, dynamicEdges);
+        
+        setNodes(layoutedNodes);
+        setEdges(layoutedEdges);
       } catch (e) {
         console.error("failed to load whiteboard dynamic data", e);
       }
@@ -179,6 +214,7 @@ export default function WhiteboardCanvas() {
           edges={edges}
           fitView
           nodes={nodes}
+          nodeTypes={nodeTypes}
           nodesDraggable
           onEdgesChange={onEdgesChange}
           onNodesChange={onNodesChange}

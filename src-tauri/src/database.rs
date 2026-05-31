@@ -32,6 +32,7 @@ pub struct ScheduleInput {
     pub end_time: i64,
     pub r#type: String,
     pub status: Option<String>,
+    pub focus_duration: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -81,6 +82,27 @@ pub fn list_schedules_between(
     query_schedules(conn, start_time, end_time).map_err(|error| error.to_string())
 }
 
+fn get_schedule_by_id(conn: &Connection, id: &str) -> rusqlite::Result<Schedule> {
+    conn.query_row(
+        "SELECT id, item_id, title, start_time, end_time, type, status, focus_duration, created_at
+         FROM schedules WHERE id = ?1",
+        params![id],
+        |row| {
+            Ok(Schedule {
+                id: row.get(0)?,
+                item_id: row.get(1)?,
+                title: row.get(2)?,
+                start_time: row.get(3)?,
+                end_time: row.get(4)?,
+                r#type: row.get(5)?,
+                status: row.get(6)?,
+                focus_duration: row.get(7)?,
+                created_at: row.get(8)?,
+            })
+        }
+    )
+}
+
 #[tauri::command]
 pub fn upsert_schedule(input: ScheduleInput, state: State<'_, AppState>) -> Result<Schedule, String> {
     validate_schedule_input(&input)?;
@@ -89,17 +111,11 @@ pub fn upsert_schedule(input: ScheduleInput, state: State<'_, AppState>) -> Resu
         *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
     }
     let conn = guard.as_ref().ok_or("database is not initialized")?;
-    let schedule = Schedule {
-        id: input.id.unwrap_or_else(|| Uuid::new_v4().to_string()),
-        item_id: input.item_id,
-        title: input.title,
-        start_time: input.start_time,
-        end_time: input.end_time,
-        r#type: input.r#type,
-        status: input.status.unwrap_or_else(|| "pending".to_string()),
-        focus_duration: 0,
-        created_at: now_millis(),
-    };
+
+    let id = input.id.clone().unwrap_or_else(|| Uuid::new_v4().to_string());
+    let status = input.status.clone().unwrap_or_else(|| "pending".to_string());
+    let focus_duration = input.focus_duration.unwrap_or(0);
+    let created_at = now_millis();
 
     conn.execute(
         "INSERT INTO schedules (
@@ -111,21 +127,24 @@ pub fn upsert_schedule(input: ScheduleInput, state: State<'_, AppState>) -> Resu
             start_time = excluded.start_time,
             end_time = excluded.end_time,
             type = excluded.type,
-            status = excluded.status",
+            status = excluded.status,
+            focus_duration = CASE WHEN ?10 IS NOT NULL THEN ?10 ELSE schedules.focus_duration END",
         params![
-            schedule.id,
-            schedule.item_id,
-            schedule.title,
-            schedule.start_time,
-            schedule.end_time,
-            schedule.r#type,
-            schedule.status,
-            schedule.focus_duration,
-            schedule.created_at
+            id,
+            input.item_id,
+            input.title,
+            input.start_time,
+            input.end_time,
+            input.r#type,
+            status,
+            focus_duration,
+            created_at,
+            input.focus_duration
         ],
     )
     .map_err(|error| error.to_string())?;
 
+    let schedule = get_schedule_by_id(conn, &id).map_err(|error| error.to_string())?;
     Ok(schedule)
 }
 
