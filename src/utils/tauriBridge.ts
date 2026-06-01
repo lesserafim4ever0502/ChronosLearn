@@ -42,6 +42,20 @@ export interface Flashcard {
   created_at: number;
 }
 
+export interface SyncItemSummary {
+  id: string;
+  title: string;
+  card_count: number;
+}
+
+export interface SyncSummary {
+  scanned: number;
+  created: number;
+  updated: number;
+  removed: number;
+  items: SyncItemSummary[];
+}
+
 export interface FsrsInput {
   stability: number;
   difficulty: number;
@@ -64,6 +78,10 @@ export interface WhiteboardItem {
   id: string;
   title: string | null;
   type: string;
+  preview_text?: string | null;
+  updated_at?: number | null;
+  card_count?: number;
+  due_count?: number;
   x?: number | null;
   y?: number | null;
 }
@@ -159,13 +177,21 @@ export async function scanMarkdownCards(rootDir: string): Promise<Flashcard[]> {
   return withMock("scan_markdown_cards", { rootDir }, []);
 }
 
-export async function scanAndSyncFlashcards(rootDir: string): Promise<number> {
-  const count = await withMock("scan_and_sync_flashcards", { rootDir }, readMockFlashcards().length);
+export async function scanAndSyncFlashcards(rootDir: string): Promise<SyncSummary> {
+  const fallbackCards = readMockFlashcards();
+  const fallback: SyncSummary = {
+    scanned: fallbackCards.length,
+    created: 0,
+    updated: fallbackCards.length,
+    removed: 0,
+    items: [],
+  };
+  const summary = await withMock("scan_and_sync_flashcards", { rootDir }, fallback);
   if (import.meta.env.DEV) {
     const cards = await listDueFlashcards();
     window.localStorage.setItem(mockFlashcardStorageKey, JSON.stringify(cards));
   }
-  return count;
+  return summary;
 }
 
 export async function listDueFlashcards(): Promise<Flashcard[]> {
@@ -277,6 +303,14 @@ async function withMock<T>(
 
     throw error;
   }
+}
+
+export async function listAllFlashcards(): Promise<Flashcard[]> {
+  return withMock(
+    "list_all_flashcards",
+    {},
+    readMockFlashcards().sort((a, b) => a.created_at - b.created_at),
+  );
 }
 
 function isTauriRuntime() {

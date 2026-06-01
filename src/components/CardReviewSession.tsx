@@ -1,201 +1,349 @@
-import { useCallback, useEffect, useState } from "react";
-import { Brain, CheckCircle, Keyboard, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  BarChart3,
+  BookOpen,
+  Brain,
+  CheckCircle,
+  Clock3,
+  Keyboard,
+  ListChecks,
+  RefreshCw,
+} from "lucide-react";
 import { useChronosStore } from "../store/useChronosStore";
 
-export default function CardReviewSession() {
-  const { dueFlashcards, rateFlashcard, syncFlashcards, isLoading } = useChronosStore();
-  const [showAnswer, setShowAnswer] = useState(false);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [scanStatus, setScanStatus] = useState<string | null>(null);
+type ReviewFilter = "due" | "all" | "reviewed";
 
-  const currentCard = dueFlashcards[currentIndex] || null;
+const ratingLabels = [
+  { label: "Again", rating: 1, tone: "text-[#b04b4b] border-[#f0c9c1] hover:bg-[#fce8e6]" },
+  { label: "Hard", rating: 2, tone: "text-[#9a5b11] border-[#eed9a8] hover:bg-[#fef7e0]" },
+  { label: "Good", rating: 3, tone: "text-[#2f5f99] border-[#c6d8ef] hover:bg-[#e8f0fe]" },
+  { label: "Easy", rating: 4, tone: "text-[#137333] border-[#bfe3c9] hover:bg-[#e6f4ea]" },
+];
+
+export default function CardReviewSession() {
+  const {
+    dueFlashcards,
+    allFlashcards,
+    items,
+    rateFlashcard,
+    syncFlashcards,
+    isLoading,
+    syncSummary,
+    selectedReviewItemId,
+    setSelectedReviewItemId,
+  } = useChronosStore();
+  const [showAnswer, setShowAnswer] = useState(false);
+  const [currentCardId, setCurrentCardId] = useState<string | null>(null);
+  const [scanStatus, setScanStatus] = useState<string | null>(null);
+  const [filter, setFilter] = useState<ReviewFilter>("due");
+  const [ratingStats, setRatingStats] = useState<Record<number, number>>({ 1: 0, 2: 0, 3: 0, 4: 0 });
+
+  const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
+  const dueIds = useMemo(() => new Set(dueFlashcards.map((card) => card.id)), [dueFlashcards]);
+
+  const visibleCards = useMemo(() => {
+    const source = filter === "due"
+      ? dueFlashcards
+      : filter === "reviewed"
+        ? allFlashcards.filter((card) => !dueIds.has(card.id) && card.reps > 0)
+        : allFlashcards;
+    return selectedReviewItemId
+      ? source.filter((card) => card.item_id === selectedReviewItemId)
+      : source;
+  }, [allFlashcards, dueFlashcards, dueIds, filter, selectedReviewItemId]);
+
+  const currentCard = useMemo(() => {
+    if (!visibleCards.length) return null;
+    return visibleCards.find((card) => card.id === currentCardId) ?? visibleCards[0];
+  }, [currentCardId, visibleCards]);
+
+  const currentItem = currentCard ? itemById.get(currentCard.item_id) : null;
+  const currentItemCards = useMemo(
+    () => (currentCard ? allFlashcards.filter((card) => card.item_id === currentCard.item_id) : []),
+    [allFlashcards, currentCard],
+  );
+  const todayReviewed = allFlashcards.filter((card) => isToday(card.last_review)).length;
+  const dueCount = dueFlashcards.length;
+  const progressTotal = todayReviewed + dueCount;
+  const progress = progressTotal ? Math.round((todayReviewed / progressTotal) * 100) : 100;
+
+  useEffect(() => {
+    if (!currentCard && visibleCards.length) {
+      setCurrentCardId(visibleCards[0].id);
+      return;
+    }
+    if (currentCard && !visibleCards.some((card) => card.id === currentCard.id)) {
+      setCurrentCardId(visibleCards[0]?.id ?? null);
+    }
+  }, [currentCard, visibleCards]);
 
   const handleRate = useCallback(async (rating: number) => {
-    if (!currentCard) return;
+    if (!currentCard || !dueIds.has(currentCard.id)) return;
     setShowAnswer(false);
+    setRatingStats((stats) => ({ ...stats, [rating]: (stats[rating] ?? 0) + 1 }));
 
+    const currentIndex = visibleCards.findIndex((card) => card.id === currentCard.id);
     await rateFlashcard(currentCard.id, rating);
-
-    setCurrentIndex((index) => {
-      const remainingCount = dueFlashcards.length - 1;
-      if (remainingCount <= 0) return 0;
-      return Math.min(index, remainingCount - 1);
-    });
-  }, [currentCard, dueFlashcards.length, rateFlashcard]);
+    const nextCard = visibleCards[currentIndex + 1] ?? visibleCards[currentIndex - 1] ?? null;
+    setCurrentCardId(nextCard?.id ?? null);
+  }, [currentCard, dueIds, rateFlashcard, visibleCards]);
 
   const handleScan = async () => {
-    setScanStatus("Scanning...");
+    setScanStatus("正在镜像同步 notebook...");
     try {
-      const count = await syncFlashcards("notebook");
-      setScanStatus(`Successfully scanned & synchronized ${count} flashcards!`);
-      setTimeout(() => setScanStatus(null), 4000);
-    } catch (e) {
-      setScanStatus("Scanning failed. Please check if 'notebook' directory exists.");
-      setTimeout(() => setScanStatus(null), 4000);
+      const summary = await syncFlashcards("notebook");
+      setScanStatus(`同步完成：${summary.scanned} 张，新增 ${summary.created}，移除 ${summary.removed}`);
+      setTimeout(() => setScanStatus(null), 5000);
+    } catch {
+      setScanStatus("同步失败，请检查 notebook 目录是否存在。");
+      setTimeout(() => setScanStatus(null), 5000);
     }
   };
 
-  // Keyboard shortcut listener (with debounce)
   useEffect(() => {
     let lastKeyTime = 0;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!currentCard) return;
-
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!currentCard || !dueIds.has(currentCard.id)) return;
       const now = Date.now();
-      // 300ms 节流，防止快速连按导致连跳两张卡片
-      if (now - lastKeyTime < 300) return; 
+      if (now - lastKeyTime < 300) return;
 
-      if (e.code === "Space") {
-        e.preventDefault();
+      if (event.code === "Space") {
+        event.preventDefault();
         if (!showAnswer) {
           setShowAnswer(true);
           lastKeyTime = now;
         }
-      } else if (showAnswer) {
-        if (["1", "2", "3", "4"].includes(e.key)) {
-          e.preventDefault();
-          void handleRate(parseInt(e.key, 10));
-          lastKeyTime = now;
-        }
+      } else if (showAnswer && ["1", "2", "3", "4"].includes(event.key)) {
+        event.preventDefault();
+        void handleRate(parseInt(event.key, 10));
+        lastKeyTime = now;
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [currentCard, showAnswer, handleRate]);
-
-  if (!currentCard) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6 text-center">
-        <div className="max-w-md rounded-2xl border border-[#d9d2c3] bg-[#fffdf9] p-8 shadow-md">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#e6f4ea] text-[#137333]">
-            <CheckCircle size={36} />
-          </div>
-          <h2 className="text-2xl font-bold text-[#23352d]">全部复习完毕！</h2>
-          <p className="mt-3 text-sm leading-relaxed text-[#647067]">
-            您的今日 FSRS 复习任务已全部处理妥当。太棒了！随时可以点击下方按钮增量扫描最新的笔记文件。
-          </p>
-
-          <button
-            className="mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#23352d] px-5 text-sm font-medium text-white shadow transition hover:bg-[#1a2922]"
-            disabled={isLoading}
-            onClick={handleScan}
-            type="button"
-          >
-            <RefreshCw className={isLoading ? "animate-spin" : ""} size={16} />
-            增量扫描 notebook 笔记
-          </button>
-
-          {scanStatus ? (
-            <p className="mt-3 text-xs font-semibold text-[#2f6f73]">{scanStatus}</p>
-          ) : null}
-        </div>
-      </div>
-    );
-  }
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [currentCard, dueIds, handleRate, showAnswer]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6">
-      <section className="w-full max-w-2xl rounded-2xl border border-[#d9d2c3] bg-[#fffdf9] p-6 shadow-md md:p-8">
-        {/* Header information */}
-        <div className="mb-6 flex items-center justify-between border-b border-[#eee8dc] pb-4 text-xs md:text-sm text-[#647067]">
-          <span className="flex items-center gap-2 font-semibold">
-            <Brain size={16} className="text-[#2f6f73]" />
-            FSRS 主动回忆制卡 ({currentIndex + 1} / {dueFlashcards.length})
-          </span>
-          <span className="inline-flex items-center gap-2 rounded-full bg-[#f8f5ee] px-2.5 py-1 text-xs">
-            <Keyboard size={14} className="text-[#8a938c]" />
-            快捷键: 空格翻面 · [1-4]评分
-          </span>
-        </div>
-
-        {/* Card Canvas - 物理质感卡片 */}
-        <div className="relative min-h-[260px] rounded-2xl border border-[#d9d2c3] bg-white p-8 shadow-sm transition-all duration-500 hover:shadow-md flex flex-col justify-center">
-          <div className="flex-1">
-            <div className="flex items-center gap-2 mb-3">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#f8f5ee] text-[10px] font-bold text-[#8a938c]">Q</span>
-              <span className="text-xs uppercase tracking-wider text-[#8a938c] font-semibold">问题 (Front)</span>
-            </div>
-            <h2 className="text-xl font-bold leading-relaxed text-[#23352d] md:text-2xl">
-              {currentCard.front}
-            </h2>
+    <div className="grid h-full min-h-0 w-full grid-cols-1 bg-[#fbfaf7] text-[#23352d] lg:grid-cols-[320px_minmax(560px,1fr)_340px]">
+      <aside className="min-h-0 border-b border-[#d9d2c3] bg-[#f8f5ee]/60 p-4 lg:border-b-0 lg:border-r">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-black">复习队列</h2>
+            <p className="text-[11px] font-semibold text-[#647067]">{dueCount} 张待复习</p>
           </div>
-
-          <div
-            className={`grid transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-              showAnswer ? "grid-rows-[1fr] opacity-100 mt-6" : "grid-rows-[0fr] opacity-0 mt-0"
-            }`}
+          <button
+            className="grid size-8 place-items-center rounded-md border border-[#cfc7b6] bg-white text-[#2f6f73] hover:bg-[#f3f8f6]"
+            disabled={isLoading}
+            onClick={handleScan}
+            title="镜像同步 notebook"
+            type="button"
           >
-            <div className="overflow-hidden">
-              <div className="border-t border-dashed border-[#d9d2c3] pt-6 flex flex-col">
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#e6f4ea] text-[10px] font-bold text-[#137333]">A</span>
-                  <span className="text-xs uppercase tracking-wider text-[#2f6f73] font-bold">答案 (Back)</span>
-                </div>
-                <div className="text-base leading-relaxed text-[#435047] md:text-lg">
-                  {currentCard.back}
-                </div>
-              </div>
-            </div>
-          </div>
+            <RefreshCw className={isLoading ? "animate-spin" : ""} size={15} />
+          </button>
         </div>
 
-        {/* Actions */}
-        <div className="mt-8">
-          {!showAnswer ? (
+        <div className="mb-3 grid grid-cols-3 gap-1 rounded-md border border-[#d9d2c3] bg-white p-1 text-[11px] font-bold">
+          {(["due", "all", "reviewed"] as ReviewFilter[]).map((value) => (
             <button
-              className="w-full rounded-xl bg-[#23352d] py-3.5 text-center text-sm font-semibold text-white shadow-sm transition hover:bg-[#1a2922]"
-              onClick={() => setShowAnswer(true)}
+              className={`rounded px-2 py-1.5 ${filter === value ? "bg-[#23352d] text-white" : "text-[#647067] hover:bg-[#f8f5ee]"}`}
+              key={value}
+              onClick={() => setFilter(value)}
               type="button"
             >
-              显示答案 (点击或按空格)
+              {value === "due" ? "待复习" : value === "all" ? "全部" : "已复习"}
             </button>
+          ))}
+        </div>
+
+        <div className="mb-3 max-h-40 space-y-1 overflow-y-auto pr-1">
+          <button
+            className={`flex w-full items-center justify-between rounded-md px-2 py-2 text-left text-xs font-bold ${selectedReviewItemId === null ? "bg-[#23352d] text-white" : "bg-white text-[#435047] hover:bg-[#f8f5ee]"}`}
+            onClick={() => setSelectedReviewItemId(null)}
+            type="button"
+          >
+            <span>全部笔记</span>
+            <span>{allFlashcards.length}</span>
+          </button>
+          {items.map((item) => (
+            <button
+              className={`flex w-full items-center justify-between rounded-md px-2 py-2 text-left text-xs font-bold ${selectedReviewItemId === item.id ? "bg-[#23352d] text-white" : "bg-white text-[#435047] hover:bg-[#f8f5ee]"}`}
+              key={item.id}
+              onClick={() => setSelectedReviewItemId(item.id)}
+              type="button"
+            >
+              <span className="min-w-0 truncate">{item.title ?? item.id}</span>
+              <span>{item.due_count ?? 0}/{item.card_count ?? 0}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="min-h-0 max-h-[42vh] space-y-1 overflow-y-auto pr-1">
+          {visibleCards.length === 0 ? (
+            <div className="rounded-md border border-dashed border-[#cfc7b6] bg-white/70 p-3 text-center text-xs font-semibold text-[#8a938c]">
+              当前筛选下没有卡片
+            </div>
           ) : (
-            <div className="animate-fadeIn">
-              <p className="mb-3 text-center text-xs font-medium text-[#647067]">
-                请根据您的回忆质量进行评分：
-              </p>
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                {[
-                  { label: "Again (重来)", rating: 1, color: "hover:bg-[#fce8e6] hover:text-[#c5221f]" },
-                  { label: "Hard (困难)", rating: 2, color: "hover:bg-[#fef7e0] hover:text-[#b06000]" },
-                  { label: "Good (良好)", rating: 3, color: "hover:bg-[#e8f0fe] hover:text-[#1a73e8]" },
-                  { label: "Easy (简单)", rating: 4, color: "hover:bg-[#e6f4ea] hover:text-[#137333]" },
-                ].map((btn) => (
+            visibleCards.map((card, index) => (
+              <button
+                className={`w-full rounded-md border px-2 py-2 text-left transition ${currentCard?.id === card.id ? "border-[#2f6f73] bg-[#edf6f3]" : "border-[#e5ded1] bg-white hover:border-[#cfc7b6]"}`}
+                key={card.id}
+                onClick={() => {
+                  setCurrentCardId(card.id);
+                  setShowAnswer(false);
+                }}
+                type="button"
+              >
+                <div className="flex items-center gap-2 text-[10px] font-black text-[#8a938c]">
+                  <span>#{index + 1}</span>
+                  {dueIds.has(card.id) ? <span className="text-[#bc5f4d]">DUE</span> : <span>DONE</span>}
+                </div>
+                <p className="mt-1 line-clamp-2 text-xs font-bold leading-snug">{card.front}</p>
+              </button>
+            ))
+          )}
+        </div>
+      </aside>
+
+      <main className="flex min-h-0 flex-col p-5">
+        <div className="mb-4 flex items-center justify-between border-b border-[#eee8dc] pb-3">
+          <div className="flex items-center gap-2 text-sm font-black">
+            <Brain size={17} className="text-[#2f6f73]" />
+            FSRS 主动回忆
+          </div>
+          <div className="inline-flex items-center gap-2 rounded-full bg-[#f8f5ee] px-3 py-1 text-xs font-semibold text-[#647067]">
+            <Keyboard size={14} />
+            空格翻面 · 1-4 评分
+          </div>
+        </div>
+
+        {!currentCard ? (
+          <div className="grid flex-1 place-items-center rounded-lg border border-dashed border-[#cfc7b6] bg-white/60 p-8 text-center">
+            <div>
+              <CheckCircle className="mx-auto text-[#137333]" size={42} />
+              <h2 className="mt-3 text-xl font-black">当前没有可复习卡片</h2>
+              <p className="mt-2 text-sm font-semibold text-[#647067]">可以切换筛选查看全部卡片，或重新同步 notebook。</p>
+              {scanStatus ? <p className="mt-3 text-xs font-bold text-[#2f6f73]">{scanStatus}</p> : null}
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-1 flex-col">
+            <section className="flex min-h-[320px] flex-1 flex-col justify-center rounded-lg border border-[#d9d2c3] bg-white p-8 shadow-sm">
+              <div className="mb-4 flex items-center gap-2 text-xs font-black uppercase tracking-wide text-[#8a938c]">
+                <span className="grid size-6 place-items-center rounded bg-[#f8f5ee]">Q</span>
+                问题
+              </div>
+              <h1 className="text-2xl font-black leading-relaxed md:text-3xl">{currentCard.front}</h1>
+              <div className={`grid transition-all duration-300 ${showAnswer ? "mt-8 grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+                <div className="overflow-hidden border-t border-dashed border-[#d9d2c3] pt-6">
+                  <div className="mb-3 flex items-center gap-2 text-xs font-black uppercase tracking-wide text-[#2f6f73]">
+                    <span className="grid size-6 place-items-center rounded bg-[#e6f4ea]">A</span>
+                    答案
+                  </div>
+                  <p className="text-lg font-semibold leading-relaxed text-[#435047]">{currentCard.back}</p>
+                </div>
+              </div>
+            </section>
+
+            {!showAnswer ? (
+              <button
+                className="mt-4 h-12 rounded-lg bg-[#23352d] text-sm font-black text-white hover:bg-[#1a2922]"
+                onClick={() => setShowAnswer(true)}
+                type="button"
+              >
+                显示答案
+              </button>
+            ) : dueIds.has(currentCard.id) ? (
+              <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4">
+                {ratingLabels.map((item) => (
                   <button
-                    className={`flex flex-col items-center justify-center rounded-xl border border-[#cfc7b6] bg-white py-3 transition hover:shadow-sm ${btn.color}`}
-                    key={btn.rating}
-                    onClick={() => void handleRate(btn.rating)}
+                    className={`rounded-lg border bg-white py-3 text-sm font-black transition ${item.tone}`}
+                    key={item.rating}
+                    onClick={() => void handleRate(item.rating)}
                     type="button"
                   >
-                    <span className="text-sm font-semibold">{btn.label}</span>
-                    <span className="mt-1 text-[10px] opacity-60">按键 {btn.rating}</span>
+                    {item.label}
+                    <span className="ml-1 text-[10px] opacity-60">{item.rating}</span>
                   </button>
                 ))}
               </div>
-            </div>
-          )}
+            ) : (
+              <div className="mt-4 rounded-lg border border-[#d9d2c3] bg-[#f8f5ee] px-4 py-3 text-center text-sm font-bold text-[#647067]">
+                这张卡当前不在待复习队列中
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      <aside className="min-h-0 border-t border-[#d9d2c3] bg-[#fffdf9] p-4 lg:border-l lg:border-t-0">
+        <div className="mb-4">
+          <h2 className="flex items-center gap-2 text-sm font-black">
+            <BarChart3 size={16} className="text-[#2f6f73]" />
+            今日进度
+          </h2>
+          <div className="mt-3 h-2 rounded-full bg-[#eee8dc]">
+            <div className="h-full rounded-full bg-[#2f6f73]" style={{ width: `${progress}%` }} />
+          </div>
+          <div className="mt-2 flex justify-between text-[11px] font-bold text-[#647067]">
+            <span>已复习 {todayReviewed}</span>
+            <span>剩余 {dueCount}</span>
+          </div>
         </div>
 
-        {/* Manual notebook trigger */}
-        <div className="mt-8 border-t border-[#eee8dc] pt-5 flex items-center justify-between gap-3">
-          <button
-            className="inline-flex items-center gap-2 text-xs font-semibold text-[#2f6f73] transition hover:text-[#23352d]"
-            disabled={isLoading}
-            onClick={handleScan}
-            type="button"
-          >
-            <RefreshCw className={isLoading ? "animate-spin" : ""} size={14} />
-            增量扫描 notebook 物理文件
-          </button>
-          {scanStatus ? (
-            <span className="text-[11px] font-semibold text-[#2f6f73] animate-pulse">{scanStatus}</span>
-          ) : null}
+        <div className="mb-4 grid grid-cols-4 gap-2">
+          {ratingLabels.map((item) => (
+            <div className="rounded-md border border-[#e5ded1] bg-white p-2 text-center" key={item.rating}>
+              <p className="text-[10px] font-black text-[#8a938c]">{item.label}</p>
+              <p className="text-lg font-black">{ratingStats[item.rating] ?? 0}</p>
+            </div>
+          ))}
         </div>
-      </section>
+
+        <section className="mb-4 rounded-lg border border-[#e5ded1] bg-white p-3">
+          <h3 className="mb-2 flex items-center gap-2 text-xs font-black text-[#647067]">
+            <BookOpen size={14} />
+            当前笔记
+          </h3>
+          <p className="line-clamp-2 text-sm font-black">{currentItem?.title ?? "未选择卡片"}</p>
+          <p className="mt-2 text-xs font-semibold leading-relaxed text-[#647067]">
+            {currentItem?.preview_text || "暂无摘要。"}
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] font-bold">
+            <span className="rounded bg-[#f8f5ee] px-2 py-1">卡片 {currentItemCards.length}</span>
+            <span className="rounded bg-[#f8f5ee] px-2 py-1">待复习 {currentItem?.due_count ?? 0}</span>
+          </div>
+        </section>
+
+        <section className="rounded-lg border border-[#e5ded1] bg-white p-3">
+          <h3 className="mb-2 flex items-center gap-2 text-xs font-black text-[#647067]">
+            <ListChecks size={14} />
+            同步状态
+          </h3>
+          {syncSummary ? (
+            <div className="space-y-1 text-xs font-semibold text-[#435047]">
+              <p>扫描 {syncSummary.scanned} 张</p>
+              <p>新增 {syncSummary.created} · 更新 {syncSummary.updated} · 移除 {syncSummary.removed}</p>
+            </div>
+          ) : (
+            <p className="text-xs font-semibold text-[#8a938c]">尚未产生同步摘要</p>
+          )}
+          {scanStatus ? <p className="mt-2 text-xs font-bold text-[#2f6f73]">{scanStatus}</p> : null}
+          <div className="mt-3 flex items-center gap-2 text-[11px] font-semibold text-[#8a938c]">
+            <Clock3 size={13} />
+            镜像同步会移除已删除的 md 来源
+          </div>
+        </section>
+      </aside>
     </div>
   );
+}
+
+function isToday(timestamp: number | null) {
+  if (!timestamp) return false;
+  const date = new Date(timestamp);
+  const today = new Date();
+  return date.getFullYear() === today.getFullYear()
+    && date.getMonth() === today.getMonth()
+    && date.getDate() === today.getDate();
 }

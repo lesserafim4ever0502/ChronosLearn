@@ -18,7 +18,7 @@ function App() {
   const [mode, setMode] = useState<ViewMode>("calendar");
   const [focusScheduleId, setFocusScheduleId] = useState<string | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
-  const { schedules, reviewPool, initDatabase, loadDueFlashcards, syncFlashcards } = useChronosStore();
+  const { schedules, reviewPool, initDatabase, loadDueFlashcards, loadAllFlashcards, syncFlashcards } = useChronosStore();
   const appWindow = getCurrentWindow();
 
   useEffect(() => {
@@ -26,6 +26,7 @@ function App() {
       try {
         await initDatabase("chronos_data");
         await loadDueFlashcards();
+        await loadAllFlashcards();
         // Background incremental scan of default notebook folder
         void syncFlashcards("notebook");
       } catch (error) {
@@ -34,7 +35,7 @@ function App() {
     };
 
     void bootstrap();
-  }, [initDatabase, loadDueFlashcards, syncFlashcards]);
+  }, [initDatabase, loadAllFlashcards, loadDueFlashcards, syncFlashcards]);
 
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
@@ -185,8 +186,8 @@ function App() {
         ) : null}
 
         {mode === "review" ? (
-          <div className="flex-1 overflow-y-auto min-h-0 p-6 md:p-8 flex justify-center bg-[#fffdf9]">
-            <div className="w-full max-w-4xl animate-fadeIn">
+          <div className="flex-1 min-h-0 overflow-hidden bg-[#fffdf9]">
+            <div className="h-full w-full animate-fadeIn">
               <Suspense fallback={<WorkspaceLoading label="正在载入复习会话" />}>
                 <CardReviewSession />
               </Suspense>
@@ -195,7 +196,7 @@ function App() {
         ) : null}
 
         {mode === "whiteboard" ? (
-          <div className="flex-1 overflow-hidden min-h-0 relative">
+          <div className="relative min-h-0 flex-1 overflow-hidden bg-[#fbfaf7]">
             <Suspense fallback={<WorkspaceLoading label="正在载入概念白板" />}>
               <WhiteboardCanvas />
             </Suspense>

@@ -3,6 +3,7 @@ use crate::parser::ParsedFlashcard;
 use chrono::{Duration, Local, TimeZone};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::State;
@@ -40,6 +41,22 @@ pub struct NodePositionInput {
     pub id: String,
     pub x: f64,
     pub y: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SyncItemSummary {
+    pub id: String,
+    pub title: String,
+    pub card_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SyncSummary {
+    pub scanned: usize,
+    pub created: usize,
+    pub updated: usize,
+    pub removed: usize,
+    pub items: Vec<SyncItemSummary>,
 }
 
 #[tauri::command]
@@ -149,52 +166,179 @@ pub fn upsert_schedule(input: ScheduleInput, state: State<'_, AppState>) -> Resu
 }
 
 #[tauri::command]
-pub fn scan_and_sync_flashcards(root_dir: String, state: State<'_, AppState>) -> Result<usize, String> {
-    let parsed_cards = crate::parser::scan_markdown_cards(root_dir)?;
-
+pub fn scan_and_sync_flashcards(root_dir: String, state: State<'_, AppState>) -> Result<SyncSummary, String> {
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;
     if guard.is_none() {
         *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
     }
     let conn = guard.as_mut().ok_or("database is not initialized")?;
+    sync_flashcards_from_root(conn, &root_dir)
+}
 
+pub fn sync_flashcards_from_root(conn: &mut Connection, root_dir: &str) -> Result<SyncSummary, String> {
+    let parsed_notebooks = crate::parser::scan_markdown_notebooks_from_dir(root_dir)?;
     let tx = conn.transaction().map_err(|error| error.to_string())?;
-
-    for card in &parsed_cards {
-        // Insert stub items to avoid FOREIGN KEY errors
-        tx.execute(
-            "INSERT OR IGNORE INTO items (id, type, customTitle, status, createdAt, updatedAt)
-             VALUES (?1, 'note', ?2, 'pending', ?3, ?3)",
-            params![card.item_id, card.item_id, card.created_at],
-        ).map_err(|error| error.to_string())?;
-
-        tx.execute(
-            "INSERT INTO flashcards (
-                id, item_id, front, back, state, difficulty, stability, retrievability, reps, lapses, last_review, next_review, created_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
-             ON CONFLICT(id) DO UPDATE SET
-                front = excluded.front,
-                back = excluded.back",
-            params![
-                card.id,
-                card.item_id,
-                card.front,
-                card.back,
-                card.state,
-                card.difficulty,
-                card.stability,
-                card.retrievability,
-                card.reps,
-                card.lapses,
-                card.last_review,
-                card.next_review,
-                card.created_at
-            ],
-        ).map_err(|error| error.to_string())?;
+    let mut existing_card_ids = HashSet::new();
+    {
+        let mut stmt = tx
+            .prepare("SELECT id FROM flashcards")
+            .map_err(|error| error.to_string())?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|error| error.to_string())?;
+        for row in rows {
+            existing_card_ids.insert(row.map_err(|error| error.to_string())?);
+        }
     }
 
+    let mut existing_note_ids = HashSet::new();
+    {
+        let mut stmt = tx
+            .prepare("SELECT id FROM items WHERE type = 'note'")
+            .map_err(|error| error.to_string())?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|error| error.to_string())?;
+        for row in rows {
+            existing_note_ids.insert(row.map_err(|error| error.to_string())?);
+        }
+    }
+
+    let scanned_item_ids: HashSet<String> = parsed_notebooks
+        .iter()
+        .map(|notebook| notebook.id.clone())
+        .collect();
+    let mut created = 0;
+    let mut updated = 0;
+    let mut removed = existing_note_ids.difference(&scanned_item_ids).count();
+    let mut item_summaries = Vec::new();
+
+    for removed_id in existing_note_ids.difference(&scanned_item_ids) {
+        tx.execute(
+            "UPDATE schedules SET item_id = NULL WHERE item_id = ?1",
+            params![removed_id],
+        ).map_err(|error| error.to_string())?;
+        tx.execute(
+            "DELETE FROM whiteboard_nodes WHERE id = ?1",
+            params![format!("item-{removed_id}")],
+        ).map_err(|error| error.to_string())?;
+        tx.execute("DELETE FROM items WHERE id = ?1", params![removed_id])
+            .map_err(|error| error.to_string())?;
+    }
+
+    for notebook in &parsed_notebooks {
+        tx.execute(
+            "INSERT INTO items (id, type, customTitle, previewText, filePath, status, createdAt, updatedAt)
+             VALUES (?1, 'note', ?2, ?3, ?4, 'pending', ?5, ?6)
+             ON CONFLICT(id) DO UPDATE SET
+                type = 'note',
+                customTitle = excluded.customTitle,
+                previewText = excluded.previewText,
+                filePath = excluded.filePath,
+                updatedAt = excluded.updatedAt",
+            params![
+                notebook.id,
+                notebook.title,
+                notebook.preview_text,
+                notebook.file_path,
+                notebook.updated_at,
+                notebook.updated_at
+            ],
+        ).map_err(|error| error.to_string())?;
+
+        let mut item_card_ids = HashSet::new();
+        for card in &notebook.cards {
+            if existing_card_ids.contains(&card.id) {
+                updated += 1;
+            } else {
+                created += 1;
+            }
+            item_card_ids.insert(card.id.clone());
+
+            tx.execute(
+                "INSERT INTO flashcards (
+                    id, item_id, front, back, state, difficulty, stability, retrievability, reps, lapses, last_review, next_review, created_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                 ON CONFLICT(id) DO UPDATE SET
+                    front = excluded.front,
+                    back = excluded.back",
+                params![
+                    card.id,
+                    card.item_id,
+                    card.front,
+                    card.back,
+                    card.state,
+                    card.difficulty,
+                    card.stability,
+                    card.retrievability,
+                    card.reps,
+                    card.lapses,
+                    card.last_review,
+                    card.next_review,
+                    card.created_at
+                ],
+            ).map_err(|error| error.to_string())?;
+        }
+
+        let mut stale_card_ids = Vec::new();
+        {
+            let mut stmt = tx
+                .prepare("SELECT id FROM flashcards WHERE item_id = ?1")
+                .map_err(|error| error.to_string())?;
+            let rows = stmt
+                .query_map(params![notebook.id], |row| row.get::<_, String>(0))
+                .map_err(|error| error.to_string())?;
+            for row in rows {
+                let card_id = row.map_err(|error| error.to_string())?;
+                if !item_card_ids.contains(&card_id) {
+                    stale_card_ids.push(card_id);
+                }
+            }
+        }
+        removed += stale_card_ids.len();
+        for stale_card_id in stale_card_ids {
+            tx.execute("DELETE FROM flashcards WHERE id = ?1", params![stale_card_id])
+                .map_err(|error| error.to_string())?;
+        }
+
+        item_summaries.push(SyncItemSummary {
+            id: notebook.id.clone(),
+            title: notebook.title.clone(),
+            card_count: notebook.cards.len(),
+        });
+    }
+
+    tx.execute(
+        "UPDATE schedules
+         SET item_id = NULL
+         WHERE item_id IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM items WHERE items.id = schedules.item_id)",
+        [],
+    ).map_err(|error| error.to_string())?;
+    tx.execute(
+        "DELETE FROM whiteboard_nodes
+         WHERE (id LIKE 'item-%' AND NOT EXISTS (SELECT 1 FROM items WHERE 'item-' || items.id = whiteboard_nodes.id))
+            OR (id LIKE 'schedule-%' AND NOT EXISTS (SELECT 1 FROM schedules WHERE 'schedule-' || schedules.id = whiteboard_nodes.id))",
+        [],
+    ).map_err(|error| error.to_string())?;
+    tx.execute(
+        "DELETE FROM whiteboard_edges
+         WHERE (source LIKE 'item-%' AND NOT EXISTS (SELECT 1 FROM items WHERE 'item-' || items.id = source))
+            OR (target LIKE 'item-%' AND NOT EXISTS (SELECT 1 FROM items WHERE 'item-' || items.id = target))
+            OR (source LIKE 'schedule-%' AND NOT EXISTS (SELECT 1 FROM schedules WHERE 'schedule-' || schedules.id = source))
+            OR (target LIKE 'schedule-%' AND NOT EXISTS (SELECT 1 FROM schedules WHERE 'schedule-' || schedules.id = target))",
+        [],
+    ).map_err(|error| error.to_string())?;
+
+    let scanned = parsed_notebooks.iter().map(|notebook| notebook.cards.len()).sum();
     tx.commit().map_err(|error| error.to_string())?;
-    Ok(parsed_cards.len())
+    Ok(SyncSummary {
+        scanned,
+        created,
+        updated,
+        removed,
+        items: item_summaries,
+    })
 }
 
 #[tauri::command]
@@ -214,6 +358,42 @@ pub fn list_due_flashcards(state: State<'_, AppState>) -> Result<Vec<ParsedFlash
 
     let now = Local::now().timestamp_millis();
     let rows = stmt.query_map(params![now], |row| {
+        Ok(ParsedFlashcard {
+            id: row.get(0)?,
+            item_id: row.get(1)?,
+            front: row.get(2)?,
+            back: row.get(3)?,
+            state: row.get(4)?,
+            difficulty: row.get(5)?,
+            stability: row.get(6)?,
+            retrievability: row.get(7)?,
+            reps: row.get(8)?,
+            lapses: row.get(9)?,
+            last_review: row.get(10)?,
+            next_review: row.get(11)?,
+            created_at: row.get(12)?,
+        })
+    }).map_err(|error| error.to_string())?;
+
+    let cards: Result<Vec<_>, _> = rows.collect();
+    cards.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn list_all_flashcards(state: State<'_, AppState>) -> Result<Vec<ParsedFlashcard>, String> {
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_ref().ok_or("database is not initialized")?;
+
+    let mut stmt = conn.prepare(
+        "SELECT id, item_id, front, back, state, difficulty, stability, retrievability, reps, lapses, last_review, next_review, created_at
+         FROM flashcards
+         ORDER BY item_id ASC, created_at ASC"
+    ).map_err(|error| error.to_string())?;
+
+    let rows = stmt.query_map([], |row| {
         Ok(ParsedFlashcard {
             id: row.get(0)?,
             item_id: row.get(1)?,
@@ -311,26 +491,35 @@ pub fn list_whiteboard_data(state: State<'_, AppState>) -> Result<serde_json::Va
     }
     let conn = guard.as_ref().ok_or("database is not initialized")?;
 
+    let now = Local::now().timestamp_millis();
     let mut stmt_items = conn.prepare(
-        "SELECT i.id, i.customTitle, i.type, n.x, n.y
+        "SELECT i.id, i.customTitle, i.type, i.previewText, i.updatedAt, n.x, n.y,
+                COUNT(f.id) AS card_count,
+                SUM(CASE WHEN f.next_review <= ?1 THEN 1 ELSE 0 END) AS due_count
          FROM items i
-         LEFT JOIN whiteboard_nodes n ON n.id = 'item-' || i.id"
+         LEFT JOIN flashcards f ON f.item_id = i.id
+         LEFT JOIN whiteboard_nodes n ON n.id = 'item-' || i.id
+         GROUP BY i.id, i.customTitle, i.type, i.previewText, i.updatedAt, n.x, n.y"
     ).map_err(|error| error.to_string())?;
 
-    let rows_items = stmt_items.query_map([], |row| {
+    let rows_items = stmt_items.query_map(params![now], |row| {
         Ok(serde_json::json!({
             "id": row.get::<_, String>(0)?,
             "title": row.get::<_, Option<String>>(1)?,
             "type": row.get::<_, String>(2)?,
-            "x": row.get::<_, Option<f64>>(3)?,
-            "y": row.get::<_, Option<f64>>(4)?
+            "preview_text": row.get::<_, Option<String>>(3)?,
+            "updated_at": row.get::<_, i64>(4)?,
+            "x": row.get::<_, Option<f64>>(5)?,
+            "y": row.get::<_, Option<f64>>(6)?,
+            "card_count": row.get::<_, i64>(7)?,
+            "due_count": row.get::<_, Option<i64>>(8)?.unwrap_or(0)
         }))
     }).map_err(|error| error.to_string())?;
     let items: Result<Vec<_>, _> = rows_items.collect();
     let items = items.map_err(|error| error.to_string())?;
 
     let mut stmt_schedules = conn.prepare(
-        "SELECT s.id, s.title, s.type, s.item_id, n.x, n.y
+        "SELECT s.id, s.title, s.type, s.item_id, s.start_time, s.end_time, s.status, s.focus_duration, n.x, n.y
          FROM schedules s
          LEFT JOIN whiteboard_nodes n ON n.id = 'schedule-' || s.id"
     ).map_err(|error| error.to_string())?;
@@ -341,8 +530,12 @@ pub fn list_whiteboard_data(state: State<'_, AppState>) -> Result<serde_json::Va
             "title": row.get::<_, String>(1)?,
             "type": row.get::<_, String>(2)?,
             "item_id": row.get::<_, Option<String>>(3)?,
-            "x": row.get::<_, Option<f64>>(4)?,
-            "y": row.get::<_, Option<f64>>(5)?
+            "start_time": row.get::<_, i64>(4)?,
+            "end_time": row.get::<_, i64>(5)?,
+            "status": row.get::<_, String>(6)?,
+            "focus_duration": row.get::<_, i64>(7)?,
+            "x": row.get::<_, Option<f64>>(8)?,
+            "y": row.get::<_, Option<f64>>(9)?
         }))
     }).map_err(|error| error.to_string())?;
     let schedules: Result<Vec<_>, _> = rows_schedules.collect();
@@ -703,5 +896,65 @@ mod tests {
             Some("chronos_data")
         );
         // Under debug mode, it is now relative to current dir, which is inside workspace, but under release it's outside!
+    }
+
+    #[test]
+    fn mirror_sync_removes_deleted_notebook_cards_and_unbinds_schedules() {
+        let temp = tempfile::tempdir().unwrap();
+        let notebook_dir = temp.path().join("notebook");
+        fs::create_dir_all(&notebook_dir).unwrap();
+        fs::write(
+            notebook_dir.join("alpha.md"),
+            "# Alpha\nAlpha Q? :: Alpha A\n==cloze== test",
+        ).unwrap();
+        fs::write(
+            notebook_dir.join("computer_network.md"),
+            "TCP 和 UDP 的核心区别是什么？ :: sample",
+        ).unwrap();
+
+        let mut conn = init_db(temp.path().join("db").to_str().unwrap()).unwrap();
+        let first = sync_flashcards_from_root(&mut conn, notebook_dir.to_str().unwrap()).unwrap();
+        assert_eq!(first.scanned, 2);
+        assert_eq!(first.created, 2);
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM items WHERE id = 'computer_network'", [], |row| row.get::<_, i64>(0)).unwrap(),
+            0
+        );
+
+        conn.execute(
+            "INSERT INTO schedules (id, item_id, title, start_time, end_time, type, status, focus_duration, created_at)
+             VALUES ('sched-1', 'alpha', 'Alpha review', 1, 2, 'normal', 'pending', 0, 1)",
+            [],
+        ).unwrap();
+        fs::remove_file(notebook_dir.join("alpha.md")).unwrap();
+
+        let second = sync_flashcards_from_root(&mut conn, notebook_dir.to_str().unwrap()).unwrap();
+        assert_eq!(second.scanned, 0);
+        assert!(second.removed >= 1);
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM flashcards WHERE item_id = 'alpha'", [], |row| row.get::<_, i64>(0)).unwrap(),
+            0
+        );
+        let schedule_item: Option<String> = conn
+            .query_row("SELECT item_id FROM schedules WHERE id = 'sched-1'", [], |row| row.get(0))
+            .unwrap();
+        assert!(schedule_item.is_none());
+    }
+
+    #[test]
+    fn mirror_sync_is_idempotent_for_existing_cards() {
+        let temp = tempfile::tempdir().unwrap();
+        let notebook_dir = temp.path().join("notebook");
+        fs::create_dir_all(&notebook_dir).unwrap();
+        fs::write(notebook_dir.join("alpha.md"), "Alpha Q? :: Alpha A").unwrap();
+
+        let mut conn = init_db(temp.path().join("db").to_str().unwrap()).unwrap();
+        sync_flashcards_from_root(&mut conn, notebook_dir.to_str().unwrap()).unwrap();
+        sync_flashcards_from_root(&mut conn, notebook_dir.to_str().unwrap()).unwrap();
+
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM flashcards WHERE item_id = 'alpha'", [], |row| row.get::<_, i64>(0)).unwrap(),
+            1
+        );
     }
 }

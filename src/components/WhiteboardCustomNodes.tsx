@@ -3,11 +3,15 @@ import { StickyNote, CalendarClock } from "lucide-react";
 
 interface WhiteboardNodeData {
   label: string;
+  subtitle?: string;
+  cardCount?: number;
+  dueCount?: number;
+  status?: string;
 }
 
 export function CustomNoteNode({ data }: { data: WhiteboardNodeData }) {
   return (
-    <div className="rounded-xl border border-[#d9d2c3] bg-[#fffdf9] p-3 text-[#23352d] shadow-sm transition-all hover:shadow-md w-[200px]">
+    <div className="w-[220px] rounded-lg border border-[#d9d2c3] bg-[#fffdf9] p-3 text-[#23352d] shadow-sm transition-all hover:border-[#2f6f73]/40 hover:shadow-md">
       <div className="flex items-center gap-2 mb-2 border-b border-[#eee8dc] pb-2">
         <div className="grid size-6 place-items-center rounded bg-[#eee8dc]/50 text-[#647067]">
           <StickyNote size={14} />
@@ -16,6 +20,10 @@ export function CustomNoteNode({ data }: { data: WhiteboardNodeData }) {
       </div>
       <div className="text-[13px] font-semibold leading-snug line-clamp-3">
         {data.label.replace("📝 [Note] ", "")}
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-1 text-[10px] font-black text-[#647067]">
+        <span className="rounded bg-[#f8f5ee] px-1.5 py-1">卡片 {data.cardCount ?? 0}</span>
+        <span className="rounded bg-[#f8f5ee] px-1.5 py-1">待复习 {data.dueCount ?? 0}</span>
       </div>
       <Handle type="source" position={Position.Right} className="!w-2 !h-2 !bg-[#8a938c] !border-2 !border-white" />
       <Handle type="target" position={Position.Left} className="!w-2 !h-2 !bg-[#8a938c] !border-2 !border-white" />
@@ -29,7 +37,7 @@ export function CustomScheduleNode({ data }: { data: WhiteboardNodeData }) {
 
   return (
     <div
-      className={`rounded-xl border p-3 shadow-sm transition-all hover:shadow-md w-[220px] ${
+      className={`w-[230px] rounded-lg border p-3 shadow-sm transition-all hover:shadow-md ${
         isSrs
           ? "border-[#bc5f4d]/30 bg-[#fdf5f3] text-[#5c2a1e]"
           : "border-[#2f6f73]/30 bg-[#f3f8f6] text-[#1f3730]"
@@ -49,6 +57,10 @@ export function CustomScheduleNode({ data }: { data: WhiteboardNodeData }) {
       </div>
       <div className="text-[13px] font-semibold leading-snug line-clamp-3">
         {title}
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-2 text-[10px] font-black text-[#647067]">
+        <span className="truncate">{data.subtitle ?? "未绑定时间"}</span>
+        <span className="rounded bg-white/60 px-1.5 py-0.5">{data.status === "completed" ? "完成" : "待执行"}</span>
       </div>
       <Handle type="target" position={Position.Left} className={`!w-2 !h-2 !border-2 !border-white ${isSrs ? "!bg-[#bc5f4d]" : "!bg-[#2f6f73]"}`} />
       <Handle type="source" position={Position.Right} className={`!w-2 !h-2 !border-2 !border-white ${isSrs ? "!bg-[#bc5f4d]" : "!bg-[#2f6f73]"}`} />

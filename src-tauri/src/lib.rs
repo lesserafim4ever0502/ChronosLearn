@@ -35,6 +35,7 @@ pub fn run() {
             database::delete_schedule,
             database::scan_and_sync_flashcards,
             database::list_due_flashcards,
+            database::list_all_flashcards,
             database::review_flashcard,
             database::list_whiteboard_data,
             database::save_whiteboard_positions,

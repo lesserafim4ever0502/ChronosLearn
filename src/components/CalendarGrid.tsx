@@ -36,6 +36,16 @@ interface RoutineItem {
   itemId?: string | null;
 }
 
+interface KnowledgeItem {
+  id: string;
+  title: string | null;
+  type: string;
+  preview_text?: string | null;
+  updated_at?: number | null;
+  card_count?: number;
+  due_count?: number;
+}
+
 const weekdayLabels = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const hours = Array.from({ length: 24 }, (_, index) => index);
 const hourHeight = 72;
@@ -1470,7 +1480,7 @@ function KnowledgePool({
   getFlashcardsByItem,
   updateDropPreview,
 }: {
-  items: Array<{ id: string; title: string | null; type: string }>;
+  items: KnowledgeItem[];
   onDropToCalendar: (
     title: string,
     type: ScheduleType,
@@ -1486,11 +1496,8 @@ function KnowledgePool({
   const [itemFlashcards, setItemFlashcards] = useState<Record<string, Flashcard[]>>({});
   const [loadingMap, setLoadingMap] = useState<Record<string, boolean>>({});
 
-  const toggleExpand = async (itemId: string) => {
-    const isExpanded = !!expandedItems[itemId];
-    setExpandedItems((prev) => ({ ...prev, [itemId]: !isExpanded }));
-
-    if (!isExpanded && !itemFlashcards[itemId]) {
+  const ensureItemCards = async (itemId: string) => {
+    if (!itemFlashcards[itemId] && !loadingMap[itemId]) {
       setLoadingMap((prev) => ({ ...prev, [itemId]: true }));
       try {
         const cards = await getFlashcardsByItem(itemId);
@@ -1503,8 +1510,17 @@ function KnowledgePool({
     }
   };
 
+  const toggleExpand = async (itemId: string) => {
+    const isExpanded = !!expandedItems[itemId];
+    setExpandedItems((prev) => ({ ...prev, [itemId]: !isExpanded }));
+
+    if (!isExpanded) {
+      await ensureItemCards(itemId);
+    }
+  };
+
   return (
-    <div className="space-y-2">
+    <div className="min-h-0 space-y-2">
       <h2 className="mb-1 text-[11px] font-bold text-[#647067] uppercase tracking-wider flex items-center gap-1">
         <Sparkles size={12} className="text-[#bc5f4d]" /> 笔记本大纲 (按住拖入日程)
       </h2>
@@ -1514,14 +1530,22 @@ function KnowledgePool({
           大纲暂空，请先在笔记本中建立卡片
         </div>
       ) : (
-        <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
+        <div
+          className={`space-y-2 ${safeItems.length > 3 ? "max-h-[60vh] overflow-y-auto pr-2" : "overflow-visible pr-0"}`}
+          style={safeItems.length > 3 ? { scrollbarGutter: "stable" } : undefined}
+        >
           {safeItems.map((item) => {
             const isExpanded = !!expandedItems[item.id];
             const isLoading = !!loadingMap[item.id];
             const cards = itemFlashcards[item.id] || [];
-
             return (
-              <div key={item.id} className="rounded-lg border border-[#e5ded1] bg-white p-2">
+              <div
+                key={item.id}
+                className="group relative rounded-lg border border-[#e5ded1] bg-white p-2 transition hover:border-[#cfc7b6] hover:shadow-sm"
+                onMouseEnter={() => {
+                  void ensureItemCards(item.id);
+                }}
+              >
                 {/* 大纲整行支持拖拽 */}
                 <WholeRowDraggableWrapper
                   title={item.title || "未命名笔记本"}
@@ -1530,9 +1554,9 @@ function KnowledgePool({
                   onDropToCalendar={onDropToCalendar}
                   updateDropPreview={updateDropPreview}
                 >
-                  <div className="flex items-center justify-between w-full group/row">
+                  <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_22px] items-center gap-2 group/row">
                     <button
-                      className="flex items-center gap-1.5 flex-1 text-left min-w-0 pointer-events-auto"
+                      className="flex min-w-0 items-center gap-1.5 text-left pointer-events-auto"
                       onClick={(e) => {
                         e.stopPropagation(); // 阻止拖拽冒泡
                         void toggleExpand(item.id);
@@ -1545,13 +1569,29 @@ function KnowledgePool({
                         {item.title || "未命名笔记本"}
                       </span>
                     </button>
-                    <GripVertical size={13} className="text-[#8a938c]/40 group-hover/row:text-[#8a938c] transition-colors shrink-0 mr-1" />
+                    <div className="hidden items-center gap-1 text-[10px] font-black text-[#647067] opacity-0 transition-opacity group-hover:flex group-hover:opacity-100">
+                      <span className="rounded bg-[#f8f5ee] px-1.5 py-1">卡 {item.card_count ?? cards.length}</span>
+                      <span className="rounded bg-[#fffaf5] px-1.5 py-1 text-[#bc5f4d]">待 {item.due_count ?? 0}</span>
+                    </div>
+                    <GripVertical size={13} className="text-[#8a938c]/40 group-hover/row:text-[#8a938c] transition-colors shrink-0" />
                   </div>
                 </WholeRowDraggableWrapper>
 
+                <div className="mt-2 hidden rounded-md border border-[#f5ebe1] bg-[#fffdf9] p-2 text-[11px] font-semibold text-[#647067] group-hover:block">
+                  <p className="line-clamp-2 leading-relaxed">{item.preview_text || "暂无摘要"}</p>
+                  <div className="mt-2 space-y-1">
+                    {cards.slice(0, 3).map((card) => (
+                      <p className="line-clamp-1 rounded bg-white px-2 py-1 font-bold text-[#bc5f4d]" key={card.id}>
+                        {card.front}
+                      </p>
+                    ))}
+                    {isLoading ? <p className="text-[#8a938c]">正在加载预览...</p> : null}
+                  </div>
+                </div>
+
                 {/* 内部树下闪卡，整行均可拖动 */}
                 {isExpanded && !isLoading && (
-                  <div className="mt-2 pl-3 border-l border-dashed border-[#d9d2c3] space-y-1.5 animate-fadeIn">
+                  <div className="mt-2 max-h-[48vh] space-y-1.5 overflow-y-auto border-l border-dashed border-[#d9d2c3] pl-3 pr-1 animate-fadeIn" style={{ scrollbarGutter: "stable" }}>
                     {cards.length === 0 ? (
                       <div className="text-[10px] text-[#8a938c] py-1 pl-1">
                         无可用闪卡

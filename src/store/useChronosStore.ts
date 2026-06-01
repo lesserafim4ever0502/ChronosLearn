@@ -9,6 +9,7 @@ import {
   Flashcard,
   scanAndSyncFlashcards,
   listDueFlashcards,
+  listAllFlashcards,
   reviewFlashcard,
   saveWhiteboardPositions,
   completeScheduleFocus,
@@ -16,6 +17,7 @@ import {
   listWhiteboardData,
   listFlashcardsByItem,
   saveWhiteboardEdges as invokeSaveWhiteboardEdges,
+  SyncSummary,
 } from "../utils/tauriBridge";
 
 interface ReviewPool {
@@ -26,15 +28,28 @@ interface ReviewPool {
 interface ChronosState {
   schedules: Schedule[];
   dueFlashcards: Flashcard[];
-  items: Array<{ id: string; title: string | null; type: string }>;
+  allFlashcards: Flashcard[];
+  items: Array<{
+    id: string;
+    title: string | null;
+    type: string;
+    preview_text?: string | null;
+    updated_at?: number | null;
+    card_count?: number;
+    due_count?: number;
+  }>;
   reviewPool: ReviewPool;
+  syncSummary: SyncSummary | null;
+  selectedReviewItemId: string | null;
+  whiteboardSelection: string | null;
   isLoading: boolean;
   initDatabase: (dbDir: string) => Promise<void>;
   loadTodaySchedules: () => Promise<void>;
   loadSchedulesBetween: (startTime: number, endTime: number) => Promise<void>;
   saveSchedule: (input: ScheduleInput) => Promise<Schedule>;
-  syncFlashcards: (rootDir: string) => Promise<number>;
+  syncFlashcards: (rootDir: string) => Promise<SyncSummary>;
   loadDueFlashcards: () => Promise<void>;
+  loadAllFlashcards: () => Promise<void>;
   rateFlashcard: (id: string, rating: number) => Promise<void>;
   saveNodePositions: (positions: Array<{ id: string; x: number; y: number }>) => Promise<void>;
   completeFocus: (id: string, durationSeconds: number) => Promise<void>;
@@ -42,6 +57,8 @@ interface ChronosState {
   removeSchedule: (id: string) => Promise<void>;
   getFlashcardsByItem: (itemId: string) => Promise<Flashcard[]>;
   saveWhiteboardEdges: (edges: Array<{ id: string; source: string; target: string }>) => Promise<void>;
+  setSelectedReviewItemId: (itemId: string | null) => void;
+  setWhiteboardSelection: (nodeId: string | null) => void;
 }
 
 let latestScheduleRequest = 0;
@@ -49,11 +66,15 @@ let latestScheduleRequest = 0;
 export const useChronosStore = create<ChronosState>((set, get) => ({
   schedules: [],
   dueFlashcards: [],
+  allFlashcards: [],
   items: [],
   reviewPool: {
     dueCount: 0,
     title: "FSRS 今日复习任务",
   },
+  syncSummary: null,
+  selectedReviewItemId: null,
+  whiteboardSelection: null,
   isLoading: false,
 
   async initDatabase(dbDir) {
@@ -106,7 +127,9 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
     set({ isLoading: true });
     try {
       const count = await scanAndSyncFlashcards(rootDir);
+      set({ syncSummary: count });
       await get().loadDueFlashcards();
+      await get().loadAllFlashcards();
       await get().loadItems();
       return count;
     } finally {
@@ -129,11 +152,32 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
     }
   },
 
+  async loadAllFlashcards() {
+    try {
+      const cards = await listAllFlashcards();
+      set({ allFlashcards: cards });
+    } catch (e) {
+      console.error("failed to load all flashcards:", e);
+    }
+  },
+
   async rateFlashcard(id, rating) {
     await reviewFlashcard(id, rating);
     const remaining = get().dueFlashcards.filter((c) => c.id !== id);
+    const allFlashcards = get().allFlashcards.map((card) =>
+      card.id === id
+        ? {
+            ...card,
+            state: 2,
+            reps: card.reps + 1,
+            last_review: Date.now(),
+            next_review: Date.now() + 24 * 60 * 60 * 1000,
+          }
+        : card,
+    );
     set({
       dueFlashcards: remaining,
+      allFlashcards,
       reviewPool: {
         dueCount: remaining.length,
         title: "FSRS 今日复习任务",
@@ -167,7 +211,11 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
       const mapped = data.items.map((it) => ({
         id: it.id,
         title: it.title,
-        type: it.type
+        type: it.type,
+        preview_text: it.preview_text,
+        updated_at: it.updated_at,
+        card_count: it.card_count,
+        due_count: it.due_count,
       }));
       set({ items: mapped });
     } catch (e) {
@@ -187,5 +235,13 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
 
   async saveWhiteboardEdges(edges) {
     await invokeSaveWhiteboardEdges(edges);
+  },
+
+  setSelectedReviewItemId(itemId) {
+    set({ selectedReviewItemId: itemId });
+  },
+
+  setWhiteboardSelection(nodeId) {
+    set({ whiteboardSelection: nodeId });
   },
 }));

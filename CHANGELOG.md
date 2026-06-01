@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- EN: Added structured notebook mirror-sync summaries, full flashcard listing, notebook item statistics, and whiteboard item metadata for richer review and planning workflows.
+- ZH: 新增结构化 notebook 镜像同步摘要、全量闪卡列表、笔记项统计和白板笔记元数据，用于支撑更完整的复习与学习计划工作流。
 - EN: Scaffolded the ChronosLearn Tauri v2 + React + TypeScript MVP application.
 - ZH: 初始化 ChronosLearn Tauri v2 + React + TypeScript MVP 应用。
 - EN: Added Rust SQLite WAL initialization, schedule persistence commands, Markdown flashcard parsing, FSRS background command, and Named Pipe JSON-RPC placeholder.
@@ -23,6 +25,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- EN: Expanded review and whiteboard workspaces to fill the available app surface instead of being constrained to a centered narrow column.
+- ZH: 将复习工作台与白板工作区扩展为铺满可用应用画布，不再受居中窄列约束。
+- EN: Changed notebook hover preview from an external side panel to an inline preview that uses the available space inside each notebook block.
+- ZH: 将笔记 hover 预览从外置侧浮层改为笔记块内部的内联预览，直接利用笔记块可用空隙。
+- EN: Changed the whiteboard detail inspector from a fixed side column to a floating overlay panel above the canvas.
+- ZH: 将白板详情检查器从固定右侧栏改为覆盖在画布上的浮动面板。
+- EN: Redesigned the review session into a three-column review workspace with note filtering, queue navigation, rating statistics, notebook context, and mirror-sync status.
+- ZH: 将复习会话重设计为三栏复习工作台，支持笔记筛选、队列导航、评分统计、笔记上下文和镜像同步状态展示。
+- EN: Repositioned the ReactFlow whiteboard as an automatic learning-plan graph that connects notebook notes to scheduled learning blocks and shows note details in a side inspector.
+- ZH: 将 ReactFlow 白板重新定位为自动生成的学习计划图，用于连接 notebook 笔记与已排程学习时间块，并在右侧详情栏展示笔记信息。
+- EN: Improved the calendar knowledge sidebar with stable scrollbar guttering and hover previews showing notebook learning metadata without exposing file paths.
+- ZH: 改进日历知识库侧栏，使用稳定滚动条 gutter，并在 hover 预览中展示笔记学习信息但不暴露文件路径。
 - EN: Lazy-loaded the review session and ReactFlow whiteboard workspaces, reducing the production entry JavaScript bundle from about 570 kB to about 284 kB and moving the whiteboard into its own on-demand chunk.
 - ZH: 将复习会话与 ReactFlow 概念白板工作区改为懒加载，使生产入口 JavaScript 包从约 570 kB 降至约 284 kB，并将白板拆成按需加载 chunk。
 - EN: Removed component-level whiteboard demo data injection so empty real knowledge graphs now render an explicit empty state instead of product-like mock nodes.
@@ -53,6 +67,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- EN: Removed unnecessary notebook-list scrollbars for small item counts and prevented the previous hover preview from appearing as a blank strip beside the sidebar.
+- ZH: 移除少量笔记时不必要的笔记列表滚动条，并修复此前 hover 预览在侧栏旁表现为空白长条的问题。
+- EN: Fixed the whiteboard height so ReactFlow occupies the full workspace and no longer exposes a second shell background below the canvas.
+- ZH: 修复白板高度，使 ReactFlow 占满整个工作区，不再在画布下方露出第二层 shell 背景。
+- EN: Changed notebook synchronization from append-only upsert to mirror sync so deleted Markdown files remove their notebook items and flashcards, while schedules are preserved with invalid note bindings cleared.
+- ZH: 将 notebook 同步从追加 upsert 改为镜像同步，删除 Markdown 文件后会移除对应笔记项与闪卡，同时保留日程并清空失效笔记绑定。
 - EN: Fixed the frontend Tauri bridge command name for notebook synchronization (`scan_and_sync_flashcards`) and prevented desktop dev builds from silently replacing failed Rust IPC calls with mock data.
 - ZH: 修复前端 Tauri bridge 的 notebook 同步命令名（`scan_and_sync_flashcards`），并阻止桌面开发版在 Rust IPC 调用失败时静默降级为 mock 数据。
 - EN: Fixed notebook sync in Tauri dev mode by resolving relative Markdown scan roots against the project parent when the current working directory is `src-tauri`, and by returning an explicit error for missing scan roots instead of silently loading zero cards.
