@@ -23,6 +23,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- EN: Lazy-loaded the review session and ReactFlow whiteboard workspaces, reducing the production entry JavaScript bundle from about 570 kB to about 284 kB and moving the whiteboard into its own on-demand chunk.
+- ZH: 将复习会话与 ReactFlow 概念白板工作区改为懒加载，使生产入口 JavaScript 包从约 570 kB 降至约 284 kB，并将白板拆成按需加载 chunk。
+- EN: Removed component-level whiteboard demo data injection so empty real knowledge graphs now render an explicit empty state instead of product-like mock nodes.
+- ZH: 移除白板组件层的演示数据注入，真实知识图谱为空时改为展示明确空态，而不是产品态 mock 节点。
+- EN: Advanced the whiteboard graph toward persisted knowledge relations by deriving schedule-note links from `item_id`, preserving user-created edges separately from system-generated edges, and avoiding load-time edge rewrites.
+- ZH: 将白板图谱推进到持久化知识关系阶段：改为基于 `item_id` 推导日程-笔记关系，将用户创建边与系统生成边分离，并避免加载时误写回全部边。
 - EN: Enhanced `FocusTimer` to support stateful memory and SQLite persistence, auto-saving progress every 5 seconds, upon pausing, and upon closing/unmounting, with custom visual breathing green glow effects.
 - ZH: 增强 `FocusTimer` 以支持状态记忆和 SQLite 数据库持久化，实现每 5 秒、暂停以及关闭/卸载时自动保存专注进度，并新增了呼吸绿光视觉特效。
 - EN: Replaced the default Tauri template UI with the ChronosLearn MVP workspace.
@@ -38,8 +44,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - EN: Aligned task input and add button sizing in the task pool.
 - ZH: 对齐任务池输入框与新增按钮的高度和布局。
 
+### Removed
+
+- EN: Removed built-in demo schedules, demo flashcards, demo whiteboard items, and default routine task seeds so validation starts from real notebook data only.
+- ZH: 移除内置演示日程、演示闪卡、演示白板项和默认任务池种子，确保验收从真实 notebook 数据开始。
+- EN: Excluded the bundled `notebook/computer_network.md` sample from notebook scans and sanitized legacy routine-task cache entries by both id and title.
+- ZH: 将仓库自带的 `notebook/computer_network.md` 示例排除出 notebook 扫描，并同时按 id 与标题净化旧任务池缓存。
+
 ### Fixed
 
+- EN: Fixed the frontend Tauri bridge command name for notebook synchronization (`scan_and_sync_flashcards`) and prevented desktop dev builds from silently replacing failed Rust IPC calls with mock data.
+- ZH: 修复前端 Tauri bridge 的 notebook 同步命令名（`scan_and_sync_flashcards`），并阻止桌面开发版在 Rust IPC 调用失败时静默降级为 mock 数据。
+- EN: Fixed notebook sync in Tauri dev mode by resolving relative Markdown scan roots against the project parent when the current working directory is `src-tauri`, and by returning an explicit error for missing scan roots instead of silently loading zero cards.
+- ZH: 修复 Tauri 开发模式下 notebook 同步路径解析问题：当当前工作目录为 `src-tauri` 时，相对 Markdown 扫描路径会回退到项目根目录；扫描根目录不存在时返回明确错误，不再静默加载 0 张卡。
+- EN: Removed the ineffective Tauri event dynamic import warning path and tightened whiteboard/calendar node typing by eliminating local `any` usage in the touched components.
+- ZH: 移除无实际分包收益的 Tauri event 动态导入警告路径，并收紧白板/日历节点类型，消除本轮触及组件中的本地 `any` 用法。
+- EN: Hardened named-pipe schedule serialization against invalid timestamps so malformed schedule data no longer panics the request handler.
+- ZH: 加固 Named Pipe 日程序列化逻辑，异常时间戳不再导致请求处理线程 panic。
+- EN: Updated the bilingual code map to reflect lazy workspace loading, persisted whiteboard edges, `item_id` graph links, and the expanded Named Pipe bridge.
+- ZH: 更新双语代码地图，补充工作区懒加载、白板持久化边、`item_id` 图谱关系和扩展后的 Named Pipe 桥接能力。
+- EN: Fixed stale dagre whiteboard layout state by rebuilding the graph per layout pass and cloning node positions before layout mutations.
+- ZH: 修复白板 dagre 布局复用旧图状态的问题，每次布局重新创建图实例，并在布局写入前克隆节点位置。
+- EN: Fixed review-session empty state and rating flow so real zero-due days are no longer masked by component-level demo cards, and scoring a card no longer skips the next due card.
+- ZH: 修复复习会话空态与评分流程，真实无待复习卡时不再被组件级演示卡片覆盖，评分后也不会跳过下一张待复习卡。
 - EN: Removed development fallback console logging that could trigger Antigravity/Electron `EPIPE` main-process errors.
 - ZH: 移除开发 fallback 的控制台日志，避免触发 Antigravity/Electron `EPIPE` 主进程错误。
 - EN: Removed header loading-text flicker and moved calendar drag previews to DOM-level updates to reduce drag jank.
@@ -52,3 +79,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - ZH: 修复日程刷新后闪烁或随机消失的问题，日历范围加载成为唯一来源，并忽略过期的日程加载响应。
 - EN: Disabled accidental text selection across the interactive workspace while preserving text selection inside editing controls.
 - ZH: 全局屏蔽交互工作区的误触文本选中，同时保留编辑控件内的文本选择。
+- EN: Fixed vertical calendar grid misalignment by forcing all hour columns grid cells to matching `hourHeight` (72px) inline style.
+- ZH: 修复日历网格垂直方向的高度错位，通过在所有日期列的网格单元格中强制注入对应的内联高度（72px）。
+- EN: Unified the top and bottom "Now" indicator capsules into a single vertically centered sticky floating capsule that snaps horizontally to the current column, has a narrower visual appearance, and excludes the current time text for maximum adaptability.
+- ZH: 将原顶部 and 底部“Now”时间轴吸附胶囊合二为一，优化为在当前时间滚动出视口时，始终在今天那一列的垂直正中位置浮动，宽度更窄，去除了当前具体时间，使窗口自适应效果更加稳健。
+- EN: Added global elegant thin webkit scrollbar customization to fade the scrollbars and highlight the visual distinction between the scrollbar and app workspace.
+- ZH: 新增了全局极细、低调且优雅的半透明自定义滚动条风格，淡化了底部横向滚动条和右侧竖向滚动条，突出了应用的视觉主体。
+- EN: Enhanced week view schedule blocks taller than 30 minutes to dynamically show their time duration underneath the title, matching the day view while preventing text overflow using adaptive line-clamping.
+- ZH: 增强了周视图中大于 30 分钟（非半卡片）的日程排程块，使其可以在标题下方动态显示时间段，与单日视图体验保持一致，并根据高度自适应行数截断以防御文字溢出。
+- EN: Fixed an issue in the task pool where right-clicking a task card to delete it mistakenly triggered pointerup events and opened the task editor overlay simultaneously.
+- ZH: 修复了任务池中右键删除卡片时会错误触发指针抬起事件，导致删除对话框与编辑详情窗体同时弹出的缺陷。
+- EN: Fixed horizontal scrollbar jumping in the week view during view switching or tab navigation by replacing the cascading delayed timeouts with a single robust 60ms layout calibration.
+- ZH: 修复了切换页面或视图时周视图滚动条产生莫名跳动和二次回跳的缺陷，精简并重构了自适应定位今天列的级联延时机制，仅保留单个极短的 60ms 初始校准。
+- EN: Unified all schedule editor entries (both click and double-click) to always open in the elegant side floating panel instead of the centered modal, introducing dynamic screen boundary and orientation detection to guarantee perfect layout fitting under any screen size.
+- ZH: 统一了所有日程编辑入口（单击与双击），使其完全以精致侧浮动面板形式呈现，并引入了动态屏幕尺寸监听与水平/垂直防溢出边界检测算法，确保在任何分辨率下浮窗都能完整对齐和展示。
+- EN: Enhanced the schedule editor configuration floating window to support complete viewport self-adaptation. Added width clamping and horizontal centering on extremely narrow screens, alongside vertical height boundaries capping at 100vh - 32px and form scrolling to ensure all interactive inputs and buttons remain 100% visible and accessible.
+- ZH: 增强了日程属性配置浮窗的全局视口自适应机制，支持在极窄屏幕下限制宽度并自动居中，在矮屏设备下强制限制最大高度并启用内部滚动，确保头部标题与底部交互操作按钮 100% 完整显示且永不溢出。
+- EN: Designed a persistent global scrollbar memory mechanism that preserves both horizontal and vertical scrollbar positions across unmounts/remounts and view switching. Implemented synchronous useLayoutEffect scroll restoration before paint, completely bypassing view-mounting transitions to achieve absolute zero jumping and zero white flashes.
+- ZH: 设计并实现了持久性全局滚动位置记忆机制，跨页面/视图切换深度保留横向今天列与纵向工作时刻滚动坐标。采用 useLayoutEffect 在 DOM 绘制前同步瞬时恢复位置，彻底停用不透明度淡入动画，实现绝对“零跳动、零白闪”的高端质感体验。
+- EN: Implemented a 280ms Hover Intent Delay (mouse enter delay) for the schedule block preview overlays. Added active ref timeout clearing to completely filter out accidental cursor sweeps across the grid, ensuring overlays only pop up when intentionally hovered.
+- ZH: 为日程排程块气泡浮窗设计并引入了 280ms 的“悬停意图延迟”（Hover Intent Delay）过滤机制。通过组件级 Ref 定时器动态拦截，彻底过滤了用户鼠标无意划过网格时的触发噪声，仅在停留意图明确时才平滑显现，收放自如。
+- EN: Fixed the unresponsive custom title bar where window controls (minimize, maximize, close) had no effect and the window was undraggable. Explicitly granted `core:window:allow-minimize`, `core:window:allow-toggle-maximize`, `core:window:allow-close`, and `core:window:allow-start-dragging` permissions under Tauri v2 capabilities settings.
+- ZH: 修复了无原生标题栏模式下，自定义标题栏窗口拖拽区与窗口操作控制按钮（最小化、最大化、关闭）点击无响应的缺陷。在 Tauri v2 的 Capabilities 安全权限配置文件中，显式授权了 `core:window` 的最小化、切换最大化、关闭以及开启窗口拖拽等指令访问权限。
+- EN: Relocated all global statistics and SQLite database badges from the top title bar to a new low-profile, sleek bottom status bar, completely eliminating layout collisions and overlapping when shrinking the window.
+- ZH: 将原本放置在顶部标题栏的全局时间块统计、待复习卡统计和数据库状态徽章迁移到了底部的低调精致状态栏中，彻底消除了窄窗口时标题栏与工作区模式切换选项卡碰撞与遮挡的缺陷。
+- EN: Completely eliminated window resize layout shaking and jittering (especially during vertical resizes) by removing the state-bound `viewportHeight` property and its heavy `ResizeObserver` hook. Replaced with highly efficient, zero-cost dynamic clientHeight resolution on the fly.
+- ZH: 彻底消除了缩放窗口（尤其是竖向缩放）时主网格出现的抖动和卡顿，精简并移除了与 React 响应式 State 绑定的 `viewportHeight` 状态及其高频执行的 `ResizeObserver` 钩子，全面改为高性能、零开销的按需 DOM 动态宽高检索逻辑。
+- EN: Fixed the layout race condition where horizontal scrollbar memory and auto-focus failed to scroll to the far right (like Friday or Saturday) due to browser layout clamping. Implemented a robust multi-stage clamping-safe scroll resolution system (Immediate Sync -> requestAnimationFrame -> 60ms Timeout) with dynamic offset evaluation.
+- ZH: 修复了视图切换或挂载时，由于浏览器尚未撑开 scrollWidth 导致横向滚动条记忆与自动聚焦“今天”被截断（Clamping）、进而无法顺利滚到最右侧（如周五、周六列）的渲染时序竞争缺陷。设计并升级为包含“同步瞬时直达 -> requestAnimationFrame 帧前对齐 -> 60ms 最终兜底锁定”的多阶段防夹取定位算法，并在每一阶段执行动态 DOM 偏移量重捕获。

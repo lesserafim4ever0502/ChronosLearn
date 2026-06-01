@@ -3,6 +3,8 @@ use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+const EXCLUDED_SAMPLE_NOTEBOOK_FILES: &[&str] = &["computer_network.md"];
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct ParsedFlashcard {
     pub id: String,
@@ -26,8 +28,9 @@ pub fn scan_markdown_cards(root_dir: String) -> Result<Vec<ParsedFlashcard>, Str
 }
 
 pub fn scan_markdown_cards_from_dir(root_dir: &str) -> Result<Vec<ParsedFlashcard>, String> {
+    let scan_root = resolve_scan_root(root_dir)?;
     let mut files = Vec::new();
-    collect_markdown_files(Path::new(root_dir), &mut files).map_err(|error| error.to_string())?;
+    collect_markdown_files(&scan_root, &mut files).map_err(|error| error.to_string())?;
 
     let mut cards = Vec::new();
     for file in files {
@@ -40,6 +43,28 @@ pub fn scan_markdown_cards_from_dir(root_dir: &str) -> Result<Vec<ParsedFlashcar
         cards.extend(parse_markdown_cards_from_str(&item_id, &content));
     }
     Ok(cards)
+}
+
+fn resolve_scan_root(root_dir: &str) -> Result<PathBuf, String> {
+    let requested = Path::new(root_dir);
+    if requested.exists() {
+        return Ok(requested.to_path_buf());
+    }
+
+    if requested.is_relative() {
+        let current_dir = std::env::current_dir().map_err(|error| error.to_string())?;
+        if let Some(parent) = current_dir.parent() {
+            let project_relative = parent.join(requested);
+            if project_relative.exists() {
+                return Ok(project_relative);
+            }
+        }
+    }
+
+    Err(format!(
+        "markdown scan root does not exist: {}",
+        requested.display()
+    ))
 }
 
 pub fn parse_markdown_cards_from_str(item_id: &str, content: &str) -> Vec<ParsedFlashcard> {
@@ -77,20 +102,25 @@ pub fn parse_markdown_cards_from_str(item_id: &str, content: &str) -> Vec<Parsed
 }
 
 fn collect_markdown_files(path: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
-    if !path.exists() {
-        return Ok(());
-    }
-
     for entry in fs::read_dir(path)? {
         let entry = entry?;
         let entry_path = entry.path();
         if entry_path.is_dir() {
             collect_markdown_files(&entry_path, files)?;
-        } else if entry_path.extension().and_then(|value| value.to_str()) == Some("md") {
+        } else if entry_path.extension().and_then(|value| value.to_str()) == Some("md")
+            && !is_excluded_sample_notebook_file(&entry_path)
+        {
             files.push(entry_path);
         }
     }
     Ok(())
+}
+
+fn is_excluded_sample_notebook_file(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|value| value.to_str())
+        .map(|file_name| EXCLUDED_SAMPLE_NOTEBOOK_FILES.contains(&file_name))
+        .unwrap_or(false)
 }
 
 fn new_card(
@@ -148,5 +178,22 @@ mod tests {
     fn ignores_plain_markdown() {
         let cards = parse_markdown_cards_from_str("item", "# Heading\nNo cards here.");
         assert!(cards.is_empty());
+    }
+
+    #[test]
+    fn errors_when_scan_root_is_missing() {
+        let result = scan_markdown_cards_from_dir("definitely-missing-notebook-dir");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn scans_project_notebook_from_tauri_working_dir() {
+        let cards = scan_markdown_cards_from_dir("notebook").unwrap();
+        let python_cards = cards
+            .iter()
+            .filter(|card| card.item_id == "Python_Day1_函数_类_异常_类型标注")
+            .count();
+        assert!(python_cards >= 90);
+        assert!(cards.iter().all(|card| card.item_id != "computer_network"));
     }
 }

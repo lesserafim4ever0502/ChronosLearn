@@ -19,8 +19,6 @@ async fn run_server(app: tauri::AppHandle) -> std::io::Result<()> {
     use tokio::net::windows::named_pipe::ServerOptions;
     use tauri::{Manager, Emitter};
 
-    use chrono::TimeZone;
-
     loop {
         let server = ServerOptions::new().create(PIPE_NAME)?;
         server.connect().await?;
@@ -62,9 +60,9 @@ async fn run_server(app: tauri::AppHandle) -> std::io::Result<()> {
                                     "id": id,
                                     "result": {
                                         "schedules": schedules.into_iter().map(|s| {
-                                            let start_time = chrono::Local.timestamp_millis_opt(s.start_time).unwrap();
-                                            let end_time = chrono::Local.timestamp_millis_opt(s.end_time).unwrap();
-                                            let time_str = format!("{} - {}", start_time.format("%H:%M"), end_time.format("%H:%M"));
+                                            let start_time = format_local_time(s.start_time);
+                                            let end_time = format_local_time(s.end_time);
+                                            let time_str = format!("{start_time} - {end_time}");
                                             json!({
                                                 "id": s.id,
                                                 "title": s.title,
@@ -94,6 +92,29 @@ async fn run_server(app: tauri::AppHandle) -> std::io::Result<()> {
                                     "jsonrpc": "2.0",
                                     "id": id,
                                     "result": { "accepted": true }
+                                })
+                            },
+                            "agent_inject_knowledge" => {
+                                let cards = request.get("params")
+                                    .and_then(|p| p.get("cards"))
+                                    .and_then(|c| c.as_array())
+                                    .cloned()
+                                    .unwrap_or_default();
+
+                                let count = if let Ok(mut conn) = crate::database::init_db("chronos_data") {
+                                    crate::database::inject_custom_flashcards(&mut conn, &cards).unwrap_or(0)
+                                } else {
+                                    0
+                                };
+
+                                if let Some(window) = app_clone.get_webview_window("main") {
+                                    let _ = window.emit("chronos_sync_db_event", ());
+                                }
+
+                                json!({
+                                    "jsonrpc": "2.0",
+                                    "id": id,
+                                    "result": { "injected": count }
                                 })
                             },
                             "chronos_sync_db_event" => json!({
@@ -126,5 +147,27 @@ async fn run_server(app: tauri::AppHandle) -> std::io::Result<()> {
                 }
             }
         });
+    }
+}
+
+#[cfg(windows)]
+fn format_local_time(timestamp_millis: i64) -> String {
+    use chrono::TimeZone;
+
+    chrono::Local
+        .timestamp_millis_opt(timestamp_millis)
+        .single()
+        .map(|time| time.format("%H:%M").to_string())
+        .unwrap_or_else(|| "invalid time".to_string())
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::format_local_time;
+
+    #[test]
+    fn formats_invalid_named_pipe_schedule_times_without_panicking() {
+        assert_eq!(format_local_time(i64::MAX), "invalid time");
+        assert_eq!(format_local_time(0).len(), 5);
     }
 }

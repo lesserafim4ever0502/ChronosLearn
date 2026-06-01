@@ -15,6 +15,7 @@ import {
   FolderHeart,
   X,
   Sparkles,
+  Save,
 } from "lucide-react";
 import { useChronosStore } from "../store/useChronosStore";
 import { Schedule, ScheduleStatus, ScheduleType, Flashcard } from "../utils/tauriBridge";
@@ -32,6 +33,7 @@ interface RoutineItem {
   type: ScheduleType;
   count: number;
   accent: string;
+  itemId?: string | null;
 }
 
 const weekdayLabels = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -41,6 +43,27 @@ const timeAxisWidth = 64;
 const snapMinutes = 30;
 const defaultDurationMinutes = 30;
 const minDurationMinutes = 30;
+const legacyRoutineTaskIds = new Set([
+  "routine-1",
+  "routine-2",
+  "routine-3",
+  "routine-4",
+  "routine-5",
+]);
+const legacyRoutineTaskTitleFragments = [
+  "超市采购蔬菜与日常物资",
+  "健身房有氧训练",
+  "处理并回复未读紧急邮件",
+  "产品开发线项目周会",
+  "办公桌物理归类与断舍离",
+];
+
+function isLegacyRoutineTask(task: Pick<RoutineItem, "id" | "title">) {
+  return (
+    legacyRoutineTaskIds.has(task.id) ||
+    legacyRoutineTaskTitleFragments.some((fragment) => task.title.includes(fragment))
+  );
+}
 
 const MorningIcon = () => (
   <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -71,6 +94,26 @@ const NightIcon = () => (
   </svg>
 );
 
+interface ScrollMemory {
+  left: number | null;
+  top: number | null;
+  mode: string | null;
+  datesKey: string | null;
+}
+
+const globalScrollMemory: ScrollMemory = {
+  left: null,
+  top: null,
+  mode: null,
+  datesKey: null,
+};
+
+const getDefaultScrollTop = () => {
+  const currentHour = new Date().getHours();
+  // 默认滚动到当前时间的前2小时，若过早则滚动到 0 (每个小时 hourHeight = 72 像素)
+  return Math.max(0, (currentHour - 2) * 72);
+};
+
 export default function CalendarGrid({
   onStartFocus,
 }: {
@@ -97,32 +140,8 @@ export default function CalendarGrid({
   }, []);
 
   const [scrollTop, setScrollTop] = useState(0);
-  const [viewportHeight, setViewportHeight] = useState(0);
+  const [isScrollReady] = useState(true); // 默认置为 true，彻底消除切换页面时的白闪
 
-  useEffect(() => {
-    const container = scrollRef.current;
-    if (!container) return;
-
-    const handleScroll = () => {
-      setScrollTop(container.scrollTop);
-    };
-
-    setScrollTop(container.scrollTop);
-    setViewportHeight(container.clientHeight);
-    container.addEventListener("scroll", handleScroll);
-
-    const resizeObserver = new ResizeObserver((entries) => {
-      for (let entry of entries) {
-        setViewportHeight(entry.contentRect.height);
-      }
-    });
-    resizeObserver.observe(container);
-
-    return () => {
-      container.removeEventListener("scroll", handleScroll);
-      resizeObserver.disconnect();
-    };
-  }, []);
   const [confirmState, setConfirmState] = useState<{
     title: string;
     message: string;
@@ -161,6 +180,30 @@ export default function CalendarGrid({
     return visibleDates.some((date) => startOfDay(date).getTime() === todayStr);
   }, [visibleDates, now]);
 
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+
+    const handleScroll = () => {
+      const topVal = container.scrollTop;
+      const leftVal = container.scrollLeft;
+      setScrollTop(topVal);
+
+      // 高频且实时保存当前水平和垂直滚动位置，确保切换视图后再切回来时能够毫秒级还原，消除一切抖动
+      globalScrollMemory.left = leftVal;
+      globalScrollMemory.top = topVal;
+      globalScrollMemory.mode = mode;
+      globalScrollMemory.datesKey = visibleDates.map((d) => d.getTime()).join(",");
+    };
+
+    setScrollTop(container.scrollTop);
+    container.addEventListener("scroll", handleScroll);
+
+    return () => {
+      container.removeEventListener("scroll", handleScroll);
+    };
+  }, [mode, visibleDates]);
+
   const visibleStartTime = visibleDates[0].getTime();
   const visibleEndTime = addDays(visibleDates[visibleDates.length - 1], 1).getTime();
   // week: 7天×140px+64px轴=1044px
@@ -175,18 +218,14 @@ export default function CalendarGrid({
     const stored = window.localStorage.getItem("chronoslearn.routineTasks");
     if (stored) {
       try {
-        return JSON.parse(stored) as RoutineItem[];
+        return (JSON.parse(stored) as RoutineItem[]).filter(
+          (task) => !isLegacyRoutineTask(task),
+        );
       } catch (e) {
         console.error("加载日常任务池失败:", e);
       }
     }
-    return [
-      { id: "routine-1", title: "🛒 个人：超市采购蔬菜与日常物资", type: "normal", count: 1, accent: "bg-[#2f6f73]" },
-      { id: "routine-2", title: "🏋️ 健康：健身房有氧训练 30 分钟", type: "normal", count: 1, accent: "bg-[#2f6f73]" },
-      { id: "routine-3", title: "📧 工作：处理并回复未读紧急邮件", type: "normal", count: 1, accent: "bg-[#2f6f73]" },
-      { id: "routine-4", title: "💼 事业：产品开发线项目周会", type: "normal", count: 1, accent: "bg-[#2f6f73]" },
-      { id: "routine-5", title: "🧹 整理：办公桌物理归类与断舍离", type: "normal", count: 1, accent: "bg-[#2f6f73]" },
-    ];
+    return [];
   });
 
   const [archivedTasks, setArchivedTasks] = useState<{ id: string; title: string; archivedAt: number }[]>(() => {
@@ -206,6 +245,13 @@ export default function CalendarGrid({
   }, [routineTasks]);
 
   useEffect(() => {
+    setRoutineTasks((tasks) => {
+      const nextTasks = tasks.filter((task) => !isLegacyRoutineTask(task));
+      return nextTasks.length === tasks.length ? tasks : nextTasks;
+    });
+  }, []);
+
+  useEffect(() => {
     window.localStorage.setItem("chronoslearn.archivedTasks", JSON.stringify(archivedTasks));
   }, [archivedTasks]);
 
@@ -216,54 +262,115 @@ export default function CalendarGrid({
     void loadSchedulesBetween(visibleStartTime, visibleEndTime);
   }, [loadSchedulesBetween, visibleEndTime, visibleStartTime]);
 
-  // 当切换到整周视图、数据变动或窗口缩放时，自适应滚动视口，确保“今天”列时刻处于可见区域中央
-  const scrollToToday = (instant = false) => {
+  // 1. 同步恢复或计算初始位置，确保首帧直达目标，杜绝任何视觉回弹或抖动
+  useLayoutEffect(() => {
     const body = scrollRef.current;
-    if (!body || mode !== "week") return;
+    if (!body) return;
 
-    // 直接查询今天列所在的 DOM 表头元素，精确读取其 offsetLeft，防范 fr 分栏表头伸缩偏差
-    const todayEl = body.querySelector('[data-today-header-column="true"]');
-    
-    // 如果今天元素还没渲染出来，或者位置还是 0（表明浏览器 layout 还没算出来），我们退出并等待后续的 cascade timeout 触发
-    if (!todayEl || (todayEl as HTMLElement).offsetLeft === 0) {
-      return;
+    const datesKey = visibleDates.map((d) => d.getTime()).join(",");
+    let targetLeft: number | null = null;
+    let targetTop: number | null = null;
+
+    // 如果记忆中的模式和日期段与当前一致，同步瞬时恢复！
+    if (globalScrollMemory.mode === mode && globalScrollMemory.datesKey === datesKey) {
+      if (globalScrollMemory.left !== null) {
+        targetLeft = globalScrollMemory.left;
+      }
+      if (globalScrollMemory.top !== null) {
+        targetTop = globalScrollMemory.top;
+      }
+    } else {
+      // 否则，按初始默认定位：垂直对齐工作时段前2小时
+      targetTop = getDefaultScrollTop();
+
+      // 周视图水平定位到“今天”列中央
+      if (mode === "week") {
+        const todayEl = body.querySelector('[data-today-header-column="true"]');
+        if (todayEl) {
+          const colLeft = (todayEl as HTMLElement).offsetLeft;
+          const colWidth = (todayEl as HTMLElement).offsetWidth;
+          const containerWidth = body.clientWidth;
+          const targetScrollLeft = colLeft - (containerWidth - colWidth) / 2;
+          targetLeft = Math.max(0, targetScrollLeft);
+        }
+      }
     }
 
-    const colLeft = (todayEl as HTMLElement).offsetLeft;
-    const colWidth = (todayEl as HTMLElement).offsetWidth;
-    const containerWidth = body.clientWidth;
-    
-    // 如果整个日历宽度小于滚动视口宽度，代表整周已完全容纳在屏幕内，无需也无法滚动
-    if (body.scrollWidth <= containerWidth) return;
+    const applyScroll = () => {
+      const container = scrollRef.current;
+      if (!container) return;
 
-    const targetScrollLeft = colLeft - (containerWidth - colWidth) / 2;
+      let left = targetLeft;
+      const top = targetTop;
 
-    body.scrollTo({
-      left: Math.max(0, targetScrollLeft),
-      behavior: instant ? "auto" : "smooth",
-    });
-  };
+      // 如果水平定位目标仍为空（例如首次渲染时 DOM 节点还未生成，或 offsetLeft 计算不准），在此处尝试动态重新捕获定位
+      if (left === null && mode === "week") {
+        const todayEl = container.querySelector('[data-today-header-column="true"]');
+        if (todayEl && (todayEl as HTMLElement).offsetLeft !== 0) {
+          const colLeft = (todayEl as HTMLElement).offsetLeft;
+          const colWidth = (todayEl as HTMLElement).offsetWidth;
+          const containerWidth = container.clientWidth;
+          const targetScrollLeft = colLeft - (containerWidth - colWidth) / 2;
+          left = Math.max(0, targetScrollLeft);
+        }
+      }
 
+      if (left !== null) {
+        container.scrollLeft = left;
+        if (topScrollRef.current) {
+          topScrollRef.current.scrollLeft = left;
+        }
+      }
+      if (top !== null) {
+        container.scrollTop = top;
+      }
+    };
+
+    // 第一阶段：立即同步恢复（首帧绘制，零延迟）
+    applyScroll();
+
+    // 第二阶段：在帧渲染前再次尝试恢复，防御浏览器对动态加载子节点的 Clamping 夹取
+    const rafId = requestAnimationFrame(applyScroll);
+
+    // 第三阶段：在极其微小的延迟（60ms）后做最终定位锁定，应对所有子组件完全挂载撑开后的真实 scrollWidth
+    const timerId = setTimeout(applyScroll, 60);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(timerId);
+    };
+  }, [mode, visibleDates]);
+
+
+
+  // 2. 初始挂载或日期变更后，进行小延时校准（防范首次渲染时 clientWidth 或 offsetLeft 尚未计算完成的偏差）
   useEffect(() => {
-    if (mode === "week") {
-      scrollToToday(true);
-      // 五级梯队级联延时，确保在任何硬件性能下都能精准捕捉到 DOM 重新排版落盘的瞬间
-      const t1 = setTimeout(() => scrollToToday(true), 50);
-      const t2 = setTimeout(() => scrollToToday(true), 150);
-      const t3 = setTimeout(() => scrollToToday(true), 400);
-      const t4 = setTimeout(() => scrollToToday(true), 800);
+    const body = scrollRef.current;
+    if (!body) return;
 
-      // 手动缩放窗口时，必须采用 instant (auto) 模式，以物理帧同步的速度瞬间锁定“今天”，消除一切滞后与防抖冲突
+    const datesKey = visibleDates.map((d) => d.getTime()).join(",");
+    const isNewGrid = globalScrollMemory.mode !== mode || globalScrollMemory.datesKey !== datesKey;
+
+    if (isNewGrid && mode === "week") {
+      // 通过 resize observer 和 layoutEffect 已经完成初步定位，如果还要实时校准，不能用延时导致回跳闪动
       const handleResize = () => {
-        scrollToToday(true);
+        const todayEl = body.querySelector('[data-today-header-column="true"]');
+        if (todayEl && (todayEl as HTMLElement).offsetLeft !== 0) {
+          const colLeft = (todayEl as HTMLElement).offsetLeft;
+          const colWidth = (todayEl as HTMLElement).offsetWidth;
+          const containerWidth = body.clientWidth;
+          if (body.scrollWidth > containerWidth) {
+            const targetScrollLeft = colLeft - (containerWidth - colWidth) / 2;
+            body.scrollLeft = Math.max(0, targetScrollLeft);
+            if (topScrollRef.current) {
+              topScrollRef.current.scrollLeft = Math.max(0, targetScrollLeft);
+            }
+          }
+        }
       };
 
       window.addEventListener("resize", handleResize);
       return () => {
-        clearTimeout(t1);
-        clearTimeout(t2);
-        clearTimeout(t3);
-        clearTimeout(t4);
         window.removeEventListener("resize", handleResize);
       };
     }
@@ -485,7 +592,7 @@ export default function CalendarGrid({
     }
   };
 
-  const updateDropPreview = (slot: DropSlot | null) => {
+  const updateDropPreview = (slot: DropSlot | null, durationMinutes?: number) => {
     const preview = previewRef.current;
     if (!preview) return;
 
@@ -494,8 +601,10 @@ export default function CalendarGrid({
       return;
     }
 
+    const duration = durationMinutes ?? defaultDurationMinutes;
+
     preview.hidden = false;
-    preview.style.height = `${(defaultDurationMinutes / 60) * hourHeight}px`;
+    preview.style.height = `${(duration / 60) * hourHeight}px`;
     preview.style.left = `${(slot.dayIndex / visibleDates.length) * 100}%`;
     preview.style.top = `${(slot.minutes / 60) * hourHeight}px`;
     preview.style.width = `${100 / visibleDates.length}%`;
@@ -532,8 +641,18 @@ export default function CalendarGrid({
     });
   };
 
-  const handleOpenEditor = (schedule: Schedule) => {
+  const [editingRoutine, setEditingRoutine] = useState<RoutineItem | null>(null);
+  const [editorAnchor, setEditorAnchor] = useState<DOMRect | null>(null);
+
+  const handleOpenEditor = (schedule: Schedule, rect?: DOMRect) => {
     setEditingSchedule(schedule);
+    setEditorAnchor(rect || null);
+    setIsEditorOpen(true);
+  };
+
+  const handleOpenRoutineEditor = (item: RoutineItem, rect?: DOMRect) => {
+    setEditingRoutine(item);
+    setEditorAnchor(rect || null);
     setIsEditorOpen(true);
   };
 
@@ -618,6 +737,7 @@ export default function CalendarGrid({
             onReorderTasks={handleReorderTasks}
             lastSwappedId={lastSwappedId}
             onConfirmDeleteTask={confirmDeleteTask}
+            onOpenRoutineEditor={handleOpenRoutineEditor}
           />
         ) : (
           <div className="flex-1 overflow-y-auto min-h-0 pr-1.5">
@@ -690,7 +810,9 @@ export default function CalendarGrid({
           ref={scrollRef}
         >
           <div
-            className="rounded-lg border border-[#d9d2c3] bg-[#fffdf9] shadow-sm"
+            className={`rounded-lg border border-[#d9d2c3] bg-[#fffdf9] shadow-sm transition-opacity duration-150 ${
+              isScrollReady ? "opacity-100" : "opacity-0"
+            }`}
             style={{ minWidth: calendarMinWidth || "100%" }}
           >
             <div
@@ -803,6 +925,7 @@ export default function CalendarGrid({
                       <div
                         className="calendar-hour border-b border-[#eee8dc]"
                         key={`${date.toISOString()}-${hour}`}
+                        style={{ height: hourHeight }}
                       />
                     ))}
                   </div>
@@ -817,14 +940,12 @@ export default function CalendarGrid({
                   );
                   if (todayIndex < 0) return null;
 
-                  const colWidth = 100 / visibleDates.length;
-                  const colLeft = todayIndex * colWidth;
-
                   // 计算当前时间的垂直像素偏移 (每个小时 hourHeight 像素)
                   const topOffset = ((now.getHours() * 60 + now.getMinutes()) / 60) * hourHeight;
                   
                   // 顶部吸顶日期表头的高度 (大概是 48px)
                   const headerHeight = 48;
+                  const viewportHeight = scrollRef.current?.clientHeight || 800;
                   const isAbove = topOffset < scrollTop + headerHeight;
                   const isBelow = topOffset > scrollTop + viewportHeight;
 
@@ -833,11 +954,15 @@ export default function CalendarGrid({
                     event.stopPropagation();
                     const container = scrollRef.current;
                     if (!container) return;
+                    const vHeight = container.clientHeight || 800;
                     container.scrollTo({
-                      top: topOffset - viewportHeight / 2,
+                      top: topOffset - vHeight / 2,
                       behavior: "smooth",
                     });
                   };
+
+                  const colWidth = 100 / visibleDates.length;
+                  const colLeft = todayIndex * colWidth;
 
                   return (
                     <>
@@ -855,12 +980,12 @@ export default function CalendarGrid({
                         </div>
                       )}
 
-                      {/* 2. 顶部吸附指示器：当前时间在视口上方时显示，点击平滑滚动居中定位 */}
-                      {isAbove && (
+                      {/* 2. 居中悬浮胶囊：当时间在视口上方或下方时显示，点击平滑滚动居中定位 */}
+                      {(isAbove || isBelow) && (
                         <div
-                          className="sticky z-20 flex justify-center pointer-events-auto"
+                          className="sticky z-20 flex justify-center items-center pointer-events-auto"
                           style={{
-                            top: `${headerHeight + 10}px`,
+                            top: "50%",
                             left: `${colLeft}%`,
                             width: `${colWidth}%`,
                             height: 0,
@@ -869,40 +994,13 @@ export default function CalendarGrid({
                           <button
                             onClick={scrollToNow}
                             type="button"
-                            className="flex items-center gap-2 px-[18px] py-[9px] text-[12.5px] font-black tracking-wide text-white bg-[#d97706] hover:bg-[#b45309] rounded-full shadow-lg hover:shadow-xl transition-all cursor-pointer transform hover:scale-105 active:scale-95 leading-none shrink-0 border border-white/25 select-none"
+                            className="flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-black tracking-wide text-white bg-[#d97706] hover:bg-[#b45309] rounded-full shadow-lg hover:shadow-xl transition-all cursor-pointer transform -translate-y-1/2 hover:scale-105 active:scale-95 leading-none shrink-0 border border-white/25 select-none"
                           >
-                            <span className="relative flex h-2 w-2">
+                            <span className="relative flex h-1.5 w-1.5">
                               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
-                              <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+                              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-white"></span>
                             </span>
-                            <span>▲ Now</span>
-                            <span className="opacity-95 font-bold">{`${now.getHours().toString().padStart(2, "0")}:${now.getMinutes().toString().padStart(2, "0")}`}</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {/* 3. 底部吸附指示器：当前时间在视口下方时显示，点击平滑滚动居中定位 */}
-                      {isBelow && (
-                        <div
-                          className="sticky z-20 flex justify-center pointer-events-auto"
-                          style={{
-                            top: `${viewportHeight - 46}px`,
-                            left: `${colLeft}%`,
-                            width: `${colWidth}%`,
-                            height: 0,
-                          }}
-                        >
-                          <button
-                            onClick={scrollToNow}
-                            type="button"
-                            className="flex items-center gap-2 px-[18px] py-[9px] text-[12.5px] font-black tracking-wide text-white bg-[#d97706] hover:bg-[#b45309] rounded-full shadow-lg hover:shadow-xl transition-all cursor-pointer transform hover:scale-105 active:scale-95 leading-none shrink-0 border border-white/25 select-none"
-                          >
-                            <span className="relative flex h-2 w-2">
-                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
-                              <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
-                            </span>
-                            <span>▼ Now</span>
-                            <span className="opacity-95 font-bold">{`${now.getHours().toString().padStart(2, "0")}:${now.getMinutes().toString().padStart(2, "0")}`}</span>
+                            <span>{isAbove ? "▲ Now" : "▼ Now"}</span>
                           </button>
                         </div>
                       )}
@@ -1024,6 +1122,7 @@ export default function CalendarGrid({
                 onReorderTasks={handleReorderTasks}
                 lastSwappedId={lastSwappedId}
                 onConfirmDeleteTask={confirmDeleteTask}
+                onOpenRoutineEditor={handleOpenRoutineEditor}
               />
             ) : activeTab === "knowledge" ? (
               <KnowledgePool
@@ -1054,69 +1153,99 @@ export default function CalendarGrid({
       ) : null}
 
       {/* 日程深度配置编辑器 Modal */}
-      {isEditorOpen && editingSchedule ? (
+      {(isEditorOpen && editingSchedule) || (isEditorOpen && editingRoutine) ? (
         <ScheduleEditorModal
-          schedule={editingSchedule}
+          schedule={editingSchedule || {
+            id: editingRoutine!.id,
+            title: editingRoutine!.title,
+            type: editingRoutine!.type,
+            status: "pending",
+            start_time: Date.now(),
+            end_time: Date.now() + 1800000,
+            item_id: editingRoutine!.itemId || null,
+            focus_duration: 0,
+            created_at: Date.now(),
+          }}
+          isRoutineMode={!!editingRoutine}
+          anchorRect={editorAnchor}
           dbItems={dbItems}
           onClose={() => {
             setIsEditorOpen(false);
             setEditingSchedule(null);
+            setEditingRoutine(null);
           }}
           onSave={async (updatedFields) => {
-            await saveSchedule({
-              id: editingSchedule.id,
-              ...updatedFields,
-            });
+            if (editingSchedule) {
+              await saveSchedule({
+                id: editingSchedule.id,
+                ...updatedFields,
+              });
+            } else if (editingRoutine) {
+              setRoutineTasks((prev) => prev.map(t => t.id === editingRoutine.id ? {
+                ...t,
+                title: updatedFields.title,
+                type: updatedFields.type,
+              } : t));
+            }
             setIsEditorOpen(false);
             setEditingSchedule(null);
+            setEditingRoutine(null);
           }}
           onDelete={async () => {
-            const schedule = editingSchedule;
-            if (!schedule) return;
-
-            if (schedule.status === "completed") {
-              setConfirmState({
-                title: "归档已完成任务",
-                message: `确定要将已完成日程 [${schedule.title}] 归档吗？归档后可在左侧“归档”页签中查看。`,
-                onConfirm: async () => {
-                  setArchivedTasks((prev) => [
-                    {
-                      id: crypto.randomUUID(),
-                      title: schedule.title,
-                      archivedAt: Date.now(),
-                    },
-                    ...prev,
-                  ]);
-                  await removeSchedule(schedule.id);
-                  setIsEditorOpen(false);
-                  setEditingSchedule(null);
-                },
-              });
-            } else {
-              setConfirmState({
-                title: "退回日程至任务池",
-                message: `确定要删除未完成日程 [${schedule.title}] 吗？删除后该任务将退回到日常任务池。`,
-                onConfirm: async () => {
-                  setRoutineTasks((prev) => [
-                    {
-                      id: crypto.randomUUID(),
-                      title: schedule.title,
-                      type: schedule.type,
-                      count: 1,
-                      accent: "bg-[#2f6f73]",
-                    },
-                    ...prev,
-                  ]);
-                  await removeSchedule(schedule.id);
-                  setIsEditorOpen(false);
-                  setEditingSchedule(null);
-                },
-              });
+            if (editingSchedule) {
+              const schedule = editingSchedule;
+              if (schedule.status === "completed") {
+                setConfirmState({
+                  title: "归档已完成任务",
+                  message: `确定要将已完成日程 [${schedule.title}] 归档吗？归档后可在左侧“归档”页签中查看。`,
+                  onConfirm: async () => {
+                    setArchivedTasks((prev) => [
+                      {
+                        id: crypto.randomUUID(),
+                        title: schedule.title,
+                        archivedAt: Date.now(),
+                      },
+                      ...prev,
+                    ]);
+                    await removeSchedule(schedule.id);
+                    setIsEditorOpen(false);
+                    setEditingSchedule(null);
+                    setEditingRoutine(null);
+                  },
+                });
+              } else {
+                setConfirmState({
+                  title: "退回日程至任务池",
+                  message: `确定要删除未完成日程 [${schedule.title}] 吗？删除后该任务将退回到日常任务池。`,
+                  onConfirm: async () => {
+                    setRoutineTasks((prev) => [
+                      {
+                        id: crypto.randomUUID(),
+                        title: schedule.title,
+                        type: schedule.type,
+                        count: 1,
+                        accent: "bg-[#2f6f73]",
+                      },
+                      ...prev,
+                    ]);
+                    await removeSchedule(schedule.id);
+                    setIsEditorOpen(false);
+                    setEditingSchedule(null);
+                    setEditingRoutine(null);
+                  },
+                });
+              }
+            } else if (editingRoutine) {
+              confirmDeleteTask(editingRoutine.id, editingRoutine.title);
+              setIsEditorOpen(false);
+              setEditingSchedule(null);
+              setEditingRoutine(null);
             }
           }}
           onStartFocus={(id) => {
             setIsEditorOpen(false);
             setEditingSchedule(null);
+            setEditingRoutine(null);
             onStartFocus(id);
           }}
         />
@@ -1147,6 +1276,7 @@ function TaskPool({
   onReorderTasks,
   lastSwappedId,
   onConfirmDeleteTask,
+  onOpenRoutineEditor,
 }: {
   items: Array<RoutineItem & { itemId?: string | null }>;
   onAddTask: (title: string) => void;
@@ -1163,6 +1293,7 @@ function TaskPool({
   onReorderTasks: (draggedId: string, hoveredId: string) => void;
   lastSwappedId: string | null;
   onConfirmDeleteTask: (id: string, title: string) => void;
+  onOpenRoutineEditor?: (item: RoutineItem & { itemId?: string | null }, rect?: DOMRect) => void;
 }) {
   const [newTitle, setNewTitle] = useState("");
   const domMapRef = useRef<Map<string, HTMLElement>>(new Map());
@@ -1272,6 +1403,7 @@ function TaskPool({
             onReorderTasks={onReorderTasks}
             isSwapping={lastSwappedId === item.id}
             onConfirmDelete={onConfirmDeleteTask}
+            onOpenRoutineEditor={onOpenRoutineEditor}
           />
         ))}
       </div>
@@ -1602,6 +1734,7 @@ function PoolCard({
   isSwapping,
   onConfirmDelete,
   innerRef,
+  onOpenRoutineEditor,
 }: {
   item: RoutineItem & { itemId?: string | null };
   onDropToCalendar: (
@@ -1618,6 +1751,7 @@ function PoolCard({
   isSwapping?: boolean;
   onConfirmDelete?: (id: string, title: string) => void;
   innerRef?: (el: HTMLDivElement | null) => void;
+  onOpenRoutineEditor?: (item: RoutineItem & { itemId?: string | null }, rect?: DOMRect) => void;
 }) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -1646,6 +1780,10 @@ function PoolCard({
   };
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button === 2) {
+      // 右键不要 return，或者我们可以在这里直接不触发 pointer capture
+      return; 
+    }
     // 拦截编辑状态下的点击，避免妨碍输入与交互
     const target = event.target as HTMLElement;
     if (target.tagName === "INPUT") {
@@ -1757,7 +1895,12 @@ function PoolCard({
       element.style.opacity = "";
       element.style.pointerEvents = "";
 
-      if (!moved) return;
+      if (!moved) {
+        if (onOpenRoutineEditor) {
+          onOpenRoutineEditor(item, element.getBoundingClientRect());
+        }
+        return;
+      }
 
       const drop = getCalendarDrop(upEvent);
       if (!drop) return;
@@ -1871,14 +2014,41 @@ function ScheduleBlock({
   position: { height: number; left: number; top: number; width: number } | null;
   onMoveSchedule: (schedule: Schedule, slot: DropSlot) => Promise<void>;
   onResizeSchedule: (schedule: Schedule, durationMinutes: number) => Promise<void>;
-  onOpenEditor: (schedule: Schedule) => void;
+  onOpenEditor: (schedule: Schedule, rect?: DOMRect) => void;
   onConfirmDelete: (id: string, title: string) => void;
-  updateDropPreview: (slot: DropSlot | null) => void;
+  updateDropPreview: (slot: DropSlot | null, durationMinutes?: number) => void;
   mode: CalendarMode;
 }) {
   const blockRef = useRef<HTMLButtonElement | null>(null);
   // 实际像素宽度，用于三级内容渲染决策
   const [pixelWidth, setPixelWidth] = useState<number>(999);
+  const [isHovered, setIsHovered] = useState(false);
+  const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleMouseEnter = () => {
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+    }
+    hoverTimeoutRef.current = setTimeout(() => {
+      setIsHovered(true);
+    }, 500);
+  };
+
+  const handleMouseLeave = () => {
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
+    }
+    setIsHovered(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimeoutRef.current) {
+        clearTimeout(hoverTimeoutRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const el = blockRef.current;
@@ -1905,6 +2075,9 @@ function ScheduleBlock({
 
     const startX = event.clientX;
     const startY = event.clientY;
+    const elementRect = element.getBoundingClientRect();
+    const grabOffsetY = startY - elementRect.top;
+
     let moved = false;
     let rafId = 0;
     let ghostX = 0;
@@ -1953,7 +2126,10 @@ function ScheduleBlock({
         ghostX = dx;
         ghostY = dy;
         if (!rafId) rafId = requestAnimationFrame(applyGhostTransform);
-        updateDropPreview(getCalendarDrop(moveEvent));
+        updateDropPreview(
+          getCalendarDrop(moveEvent, grabOffsetY),
+          (schedule.end_time - schedule.start_time) / 60000
+        );
       }
     };
 
@@ -1973,10 +2149,10 @@ function ScheduleBlock({
 
       if (!moved) {
         // 左键单击打开编辑
-        onOpenEditor(schedule);
+        onOpenEditor(schedule, element.getBoundingClientRect());
         return;
       }
-      const drop = getCalendarDrop(upEvent);
+      const drop = getCalendarDrop(upEvent, grabOffsetY);
       if (!drop) return;
 
       // 松手后让卡片丝滑滑向目标行（采用 Ease-Out-Expo 指数级无过冲弹性动画）
@@ -2044,26 +2220,58 @@ function ScheduleBlock({
 
   return (
     <button
-      className={`pointer-events-auto absolute transform-gpu cursor-grab touch-none select-none overflow-hidden rounded-md text-left text-xs transition-colors duration-150 border border-[#d9d2c3]/30 border-l-0 active:cursor-grabbing ${
+      className={`pointer-events-auto absolute transform-gpu cursor-grab touch-none select-none rounded-md text-left text-xs transition-colors duration-150 border border-[#d9d2c3]/30 border-l-0 active:cursor-grabbing ${
         isShort ? "px-1.5 py-0.5" : "px-2 py-1"
       } ${
         isSrs
           ? "bg-[#f7ece9] border-l-[3.5px] border-l-[#bc5f4d] text-[#5c2a1e] hover:bg-[#f3ded9]"
           : "bg-[#f0f6f4] border-l-[3.5px] border-l-[#2f6f73] text-[#1f3730] hover:bg-[#e4eee9]"
       } ${isCompleted ? "opacity-75" : ""}`}
-      onDoubleClick={() => onOpenEditor(schedule)}
+      onDoubleClick={(e) => onOpenEditor(schedule, e.currentTarget.getBoundingClientRect())}
       onPointerDown={onPointerDown}
       onContextMenu={handleContextMenu}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
       ref={blockRef}
       style={{
         height: Math.max(position.height, 24),
         left: `${position.left}%`,
         top: position.top,
         width: `${position.width}%`,
+        zIndex: isHovered ? 50 : undefined,
         transition: "top 0.32s cubic-bezier(0.16, 1, 0.3, 1), left 0.32s cubic-bezier(0.16, 1, 0.3, 1), width 0.32s cubic-bezier(0.16, 1, 0.3, 1)",
       }}
       type="button"
     >
+      {isHovered && (
+        <div className="absolute left-1/2 bottom-full mb-2 z-50 pointer-events-none bg-[#23352d] text-[#fbfaf7] rounded-lg p-3 shadow-xl w-60 border border-[#d9d2c3]/20 animate-tooltip text-[11px] leading-relaxed">
+          <div className="font-bold text-white mb-1.5 border-b border-[#fbfaf7]/10 pb-1 flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#d97706] opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#d97706]"></span>
+              </span>
+              <span>{isSrs ? "💡 复习卡片" : "📅 日常排程"}</span>
+            </div>
+            {isCompleted && (
+              <span className="text-[9px] px-1 py-0.5 rounded bg-green-500/20 text-green-400 font-bold leading-none">
+                已完成
+              </span>
+            )}
+          </div>
+          <div className="break-all font-semibold text-[#fbfaf7] text-xs leading-normal">{schedule.title}</div>
+          <div className="mt-2 text-[#fbfaf7]/65 flex items-center gap-1">
+            <span className="text-[#d97706]">⏱️</span>
+            <span className="font-semibold text-[#fffdf9]/90 tabular-nums">
+              {formatTime(schedule.start_time)} – {formatTime(schedule.end_time)}
+            </span>
+            <span className="text-[#fbfaf7]/20">|</span>
+            <span className="text-[#fbfaf7]/85 font-medium">
+              {Math.round((schedule.end_time - schedule.start_time) / 60000)} 分钟
+            </span>
+          </div>
+        </div>
+      )}
       {mode === "week" ? (
         // 整周视图排版：根据不同高度自适应渲染，不显示闹钟图标以换取最宽、最清爽的阅读空间
         isShort ? (
@@ -2074,12 +2282,15 @@ function ScheduleBlock({
             </span>
           </div>
         ) : (
-          // 标准/高卡片 (高度 > 42px，通常为1小时或更高)：顶部对齐，完美支持多行折行 (line-clamp)
-          <div className="flex min-w-0 w-full items-start gap-1.5 leading-tight h-full pt-0.5">
+          // 标准/高卡片 (高度 > 42px，通常为1小时或更高)：顶部对齐，支持自适应标题折行与时间段展示
+          <div className="flex min-w-0 w-full flex-col leading-tight h-full pt-0.5">
             <span className={`font-bold flex-1 text-[10.5px] sm:text-[11.5px] text-left break-all ${
               position.height >= 140 ? "line-clamp-5" : position.height >= 100 ? "line-clamp-3" : "line-clamp-2"
             } ${isCompleted ? "line-through opacity-60" : ""}`}>
               {schedule.title}
+            </span>
+            <span className="opacity-65 text-[9px] sm:text-[9.5px] tabular-nums mt-0.5 whitespace-nowrap overflow-hidden text-ellipsis pointer-events-none">
+              {formatTime(schedule.start_time)}–{formatTime(schedule.end_time)}
             </span>
           </div>
         )
@@ -2144,6 +2355,8 @@ function ScheduleBlock({
 // ==================== 5. 下拉选择框与输入框像素级完美对齐的编辑器 ====================
 function ScheduleEditorModal({
   schedule,
+  isRoutineMode,
+  anchorRect,
   dbItems = [],
   onClose,
   onSave,
@@ -2151,6 +2364,8 @@ function ScheduleEditorModal({
   onStartFocus,
 }: {
   schedule: Schedule;
+  isRoutineMode?: boolean;
+  anchorRect?: DOMRect | null;
   dbItems: Array<{ id: string; title: string | null; type: string }>;
   onClose: () => void;
   onSave: (updated: {
@@ -2172,6 +2387,19 @@ function ScheduleEditorModal({
   const [startTime, setStartTime] = useState(() => formatLocalDatetime(schedule.start_time));
   const [endTime, setEndTime] = useState(() => formatLocalDatetime(schedule.end_time));
 
+  const [windowSize, setWindowSize] = useState({
+    width: typeof window !== "undefined" ? window.innerWidth : 1024,
+    height: typeof window !== "undefined" ? window.innerHeight : 768,
+  });
+
+  useEffect(() => {
+    const handleResize = () => {
+      setWindowSize({ width: window.innerWidth, height: window.innerHeight });
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
   const handleSave = () => {
     const startMs = new Date(startTime).getTime();
     const endMs = new Date(endTime).getTime();
@@ -2192,137 +2420,204 @@ function ScheduleEditorModal({
   // 统一声明像素级一致的 Input 与 Select 样式类，彻底干掉高低不一的偏差
   const elementClassName = "w-full h-10 border border-[#cfc7b6] rounded-md px-3 text-xs font-semibold outline-none focus:border-[#2f6f73] bg-white text-[#23352d] box-sizing-border-box transition-all";
 
+  const editorWidth = Math.min(380, windowSize.width - 32);
+  const editorHeight = isRoutineMode ? 350 : 520;
+  
+  let modalStyle: React.CSSProperties = {};
+  
+  if (anchorRect) {
+    // 1. 水平自适应计算，确保浮窗在任何屏幕宽度下都完整显示且与卡片完美对齐，防御左/右出界
+    let left: number | null = null;
+    
+    // 默认尝试放置在卡片右侧
+    if (anchorRect.right + 10 + editorWidth <= windowSize.width - 16) {
+      left = anchorRect.right + 10;
+    } 
+    // 否则尝试放置在卡片左侧
+    else if (anchorRect.left - 10 - editorWidth >= 16) {
+      left = anchorRect.left - 10 - editorWidth;
+    } 
+    // 两侧都放不下（极小屏幕），则居中展示
+    else {
+      left = Math.max(16, (windowSize.width - editorWidth) / 2);
+    }
+    
+    // 2. 垂直自适应计算，确保不超过可视窗口的上边界和下边界，防止溢出屏幕下方
+    let top = anchorRect.top;
+    if (top + editorHeight > windowSize.height - 16) {
+      top = windowSize.height - editorHeight - 16;
+    }
+    top = Math.max(16, top);
+    
+    modalStyle = {
+      position: 'absolute',
+      top: `${top}px`,
+      left: `${left}px`,
+      width: `${editorWidth}px`,
+    };
+  } else {
+    // 默认侧浮动（无锚点卡片时的自适应靠右面板）
+    let right: string | undefined = '20px';
+    let left: string | undefined = undefined;
+    if (windowSize.width < editorWidth + 40) {
+      right = undefined;
+      left = `${(windowSize.width - editorWidth) / 2}px`;
+    }
+    modalStyle = {
+      position: 'absolute',
+      top: `${Math.max(16, (windowSize.height - editorHeight) / 2)}px`,
+      right,
+      left,
+      width: `${editorWidth}px`,
+    };
+  }
+
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-[#101410]/50 backdrop-blur-sm px-4">
-      <div className="relative w-full max-w-md bg-white rounded-xl border border-[#d9d2c3] p-5 shadow-2xl animate-scaleUp text-[#23352d]">
-        <button
-          className="absolute right-4 top-4 text-[#8a938c] hover:text-[#435047] transition-colors"
-          onClick={onClose}
-          type="button"
+    <>
+      <div className="fixed inset-0 z-[90] bg-[#101410]/15 backdrop-blur-xs" onClick={onClose} />
+      <div className="fixed inset-0 z-[100] pointer-events-none">
+        <div 
+          className="relative w-full bg-white rounded-xl border border-[#d9d2c3] p-5 shadow-2xl text-[#23352d] pointer-events-auto animate-zoomIn flex flex-col overflow-hidden"
+          style={{
+            ...modalStyle,
+            maxHeight: 'calc(100vh - 32px)',
+          }}
+          onClick={(e) => e.stopPropagation()}
         >
-          <X size={18} />
-        </button>
-
-        <h2 className="text-base font-bold mb-4 pb-2 border-b border-[#eee8dc] flex items-center gap-1.5 text-[#23352d]">
-          <Settings size={16} className="text-[#2f6f73]" /> 日程属性深度配置
-        </h2>
-
-        <div className="space-y-4 text-xs font-bold">
-          {/* 标题 */}
-          <div>
-            <label className="block mb-1 text-[#647067] font-semibold">日程标题</label>
-            <input
-              className={elementClassName}
-              onChange={(e) => setTitle(e.target.value)}
-              value={title}
-            />
-          </div>
-
-          {/* 类型和状态并排 */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block mb-1 text-[#647067] font-semibold">日程性质</label>
-              <select
-                className={elementClassName}
-                onChange={(e) => setType(e.target.value as ScheduleType)}
-                value={type}
-              >
-                <option value="normal">📅 日常待办</option>
-                <option value="srs_review">💡 SRS复习</option>
-              </select>
-            </div>
-            <div>
-              <label className="block mb-1 text-[#647067] font-semibold">执行状态</label>
-              <select
-                className={elementClassName}
-                onChange={(e) => setStatus(e.target.value as ScheduleStatus)}
-                value={status}
-              >
-                <option value="pending">⏳ 进行中/待办</option>
-                <option value="completed">✓ 已打勾/完成</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Knowledge Link */}
-          <div>
-            <label className="block mb-1 text-[#647067] flex items-center gap-1 font-semibold">
-              <FolderHeart size={13} className="text-[#bc5f4d]" /> Knowledge Link (知识库绑定)
-            </label>
-            <select
-              className={elementClassName}
-              onChange={(e) => setItemId(e.target.value || null)}
-              value={itemId || ""}
-            >
-              <option value="">-- 未关联知识笔记 --</option>
-              {safeDbItems.map((it) => (
-                <option key={it.id} value={it.id}>
-                  📝 {it.title || "未命名卡片"}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* 开始和结束时间 */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block mb-1 text-[#647067] font-semibold">开始时间</label>
-              <input
-                className={elementClassName}
-                onChange={(e) => setStartTime(e.target.value)}
-                type="datetime-local"
-                value={startTime}
-              />
-            </div>
-            <div>
-              <label className="block mb-1 text-[#647067] font-semibold">结束时间</label>
-              <input
-                className={elementClassName}
-                onChange={(e) => setEndTime(e.target.value)}
-                type="datetime-local"
-                value={endTime}
-              />
-            </div>
-          </div>
-
-          {/* 累计专注时间 */}
-          <div className="bg-[#fbfaf7] border border-[#e5ded1] rounded-md p-2.5 text-[#647067] flex justify-between items-center text-[10px] font-semibold shadow-inner">
-            <span>专注资产沉淀</span>
-            <span className="font-bold text-[#2f6f73]">
-              🍅 已累积专注：{(schedule.focus_duration / 60).toFixed(1)} 分钟 ({schedule.focus_duration} 秒)
-            </span>
-          </div>
-        </div>
-
-        {/* 底部按钮栏 */}
-        <div className="mt-6 pt-3 border-t border-[#eee8dc] flex items-center justify-between gap-2">
           <button
-            className="h-10 px-3 bg-red-50 text-red-600 rounded-md font-bold hover:bg-red-100 flex items-center gap-1.5 transition text-xs"
-            onClick={onDelete}
+            className="absolute right-4 top-4 text-[#8a938c] hover:text-[#435047] transition-colors z-10"
+            onClick={onClose}
             type="button"
           >
-            <Trash2 size={14} /> 删除
+            <X size={18} />
           </button>
 
-          <div className="flex gap-2">
+          <h2 className="text-base font-bold mb-4 pb-2 border-b border-[#eee8dc] flex items-center gap-1.5 text-[#23352d] shrink-0">
+            <Settings size={16} className="text-[#2f6f73]" /> {isRoutineMode ? "任务属性配置" : "日程属性深度配置"}
+          </h2>
+
+          <div className="space-y-4 text-xs font-bold flex-1 overflow-y-auto pr-1">
+            {/* 标题 */}
+            <div>
+              <label className="block mb-1 text-[#647067] font-semibold">日程标题</label>
+              <input
+                className={elementClassName}
+                onChange={(e) => setTitle(e.target.value)}
+                value={title}
+              />
+            </div>
+
+            {/* 类型和状态并排 */}
+            <div className={`grid ${isRoutineMode ? 'grid-cols-1' : 'grid-cols-2'} gap-3`}>
+              <div>
+                <label className="block mb-1 text-[#647067] font-semibold">日程性质</label>
+                <select
+                  className={elementClassName}
+                  onChange={(e) => setType(e.target.value as ScheduleType)}
+                  value={type}
+                >
+                  <option value="normal">📅 日常待办</option>
+                  <option value="srs_review">💡 SRS复习</option>
+                </select>
+              </div>
+              {!isRoutineMode && (
+                <div>
+                  <label className="block mb-1 text-[#647067] font-semibold">执行状态</label>
+                  <select
+                    className={elementClassName}
+                    onChange={(e) => setStatus(e.target.value as ScheduleStatus)}
+                    value={status}
+                  >
+                    <option value="pending">⏳ 进行中/待办</option>
+                    <option value="completed">✓ 已打勾/完成</option>
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {/* Knowledge Link */}
+            <div>
+              <label className="block mb-1 text-[#647067] flex items-center gap-1 font-semibold">
+                <FolderHeart size={13} className="text-[#bc5f4d]" /> Knowledge Link (知识库绑定)
+              </label>
+              <select
+                className={elementClassName}
+                onChange={(e) => setItemId(e.target.value || null)}
+                value={itemId || ""}
+              >
+                <option value="">-- 未关联知识笔记 --</option>
+                {safeDbItems.map((it) => (
+                  <option key={it.id} value={it.id}>
+                    📝 {it.title || "未命名卡片"}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* 开始和结束时间 */}
+            {!isRoutineMode && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1 text-[#647067] font-semibold">开始时间</label>
+                  <input
+                    className={elementClassName}
+                    onChange={(e) => setStartTime(e.target.value)}
+                    type="datetime-local"
+                    value={startTime}
+                  />
+                </div>
+                <div>
+                  <label className="block mb-1 text-[#647067] font-semibold">结束时间</label>
+                  <input
+                    className={elementClassName}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    type="datetime-local"
+                    value={endTime}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* 累计专注时间 */}
+            {!isRoutineMode && (
+              <div className="bg-[#fbfaf7] border border-[#e5ded1] rounded-md p-2.5 text-[#647067] flex justify-between items-center text-[10px] font-semibold shadow-inner">
+                <span>专注资产沉淀</span>
+                <span className="font-bold text-[#2f6f73]">
+                  🍅 已累积专注：{(schedule.focus_duration / 60).toFixed(1)} 分钟 ({schedule.focus_duration} 秒)
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* 底部按钮栏 */}
+          <div className="mt-5 flex gap-2 pt-4 border-t border-[#eee8dc] shrink-0">
             <button
-              className="h-10 px-4 bg-[#23352d] text-white rounded-md font-bold hover:bg-[#1a2922] transition text-xs shadow-sm"
+              className="flex-1 py-2 rounded-md font-bold text-xs bg-[#fdfaf6] text-[#b04b4b] border border-[#cfc7b6] hover:bg-[#faeaea] transition-all flex items-center justify-center gap-1"
+              onClick={onDelete}
+              type="button"
+            >
+              <Trash2 size={14} /> 删除{isRoutineMode ? "任务" : "日程"}
+            </button>
+            {!isRoutineMode && (
+              <button
+                className="flex-1 py-2 rounded-md font-bold text-xs bg-[#fffaf5] text-[#bc5f4d] border border-[#f5ebe1] hover:bg-[#fdeae1] transition-all flex items-center justify-center gap-1 shadow-sm"
+                onClick={() => onStartFocus(schedule.id)}
+                type="button"
+              >
+                <Sparkles size={14} /> 专注
+              </button>
+            )}
+            <button
+              className="flex-[1.5] py-2 rounded-md font-bold text-xs bg-[#23352d] text-white border border-[#1a2922] hover:bg-[#1f3028] transition-all flex items-center justify-center gap-1 shadow-md"
               onClick={handleSave}
               type="button"
             >
-              保存修改
-            </button>
-            <button
-              className="h-10 px-4 bg-[#2f6f73] text-white rounded-md font-bold hover:bg-[#25585b] flex items-center gap-1.5 transition text-xs shadow-sm shadow-[#2f6f73]/20"
-              onClick={() => onStartFocus(schedule.id)}
-              type="button"
-            >
-              ⏱️ 开始专注
+              <Save size={14} /> 确认保存
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -2396,14 +2691,14 @@ async function persistScheduleTime(
   });
 }
 
-function getCalendarDrop(event: PointerEvent): DropSlot | null {
+function getCalendarDrop(event: PointerEvent, offsetY: number = 0): DropSlot | null {
   const target = document.elementFromPoint(event.clientX, event.clientY);
   const calendar = target?.closest("[data-calendar-grid]");
   if (!calendar) return null;
 
   const rect = calendar.getBoundingClientRect();
   const x = event.clientX - rect.left - timeAxisWidth;
-  const y = event.clientY - rect.top;
+  const y = event.clientY - rect.top - offsetY;
   if (x < 0 || y < 0) return null;
 
   const dayCount = Number(calendar.getAttribute("data-calendar-days-count") ?? 1);

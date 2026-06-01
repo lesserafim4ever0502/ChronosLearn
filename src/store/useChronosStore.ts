@@ -15,6 +15,7 @@ import {
   deleteSchedule as invokeDeleteSchedule,
   listWhiteboardData,
   listFlashcardsByItem,
+  saveWhiteboardEdges as invokeSaveWhiteboardEdges,
 } from "../utils/tauriBridge";
 
 interface ReviewPool {
@@ -40,6 +41,7 @@ interface ChronosState {
   loadItems: () => Promise<void>;
   removeSchedule: (id: string) => Promise<void>;
   getFlashcardsByItem: (itemId: string) => Promise<Flashcard[]>;
+  saveWhiteboardEdges: (edges: Array<{ id: string; source: string; target: string }>) => Promise<void>;
 }
 
 let latestScheduleRequest = 0;
@@ -181,5 +183,9 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
 
   async getFlashcardsByItem(itemId) {
     return listFlashcardsByItem(itemId);
+  },
+
+  async saveWhiteboardEdges(edges) {
+    await invokeSaveWhiteboardEdges(edges);
   },
 }));

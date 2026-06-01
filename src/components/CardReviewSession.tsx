@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Brain, CheckCircle, Keyboard, RefreshCw } from "lucide-react";
 import { useChronosStore } from "../store/useChronosStore";
 
@@ -8,32 +8,20 @@ export default function CardReviewSession() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [scanStatus, setScanStatus] = useState<string | null>(null);
 
-  const rawDue = dueFlashcards;
-  
-  // 插入测试用的 Mock 闪卡数据，方便 UI 调试与动画测试
-  const mockDueFlashcards = rawDue.length > 0 ? rawDue : [
-    { id: "mock-card-1", front: "什么是 FSRS (Free Spaced Repetition Scheduler)?", back: "一种基于机器学习优化记忆遗忘曲线的现代间隔重复算法，是 Anki 算法的进化版。", rating: 0, next_review: 0 },
-    { id: "mock-card-2", front: "React 18 中的 flushSync 有什么作用？", back: "强制 React 同步清空队列并应用 DOM 更新，通常用于需要在下一步获取正确 DOM 尺寸或状态的场景（例如 FLIP 动画）。", rating: 0, next_review: 0 },
-    { id: "mock-card-3", front: "Tauri v2 的核心 IPC 通信有什么改变？", back: "Tauri v2 全面拥抱异步化 IPC，并在权限模型（Capabilities）上进行了细粒度的安全控制升级。", rating: 0, next_review: 0 },
-  ];
+  const currentCard = dueFlashcards[currentIndex] || null;
 
-  const currentCard = mockDueFlashcards[currentIndex] || null;
-
-  const handleRate = async (rating: number) => {
+  const handleRate = useCallback(async (rating: number) => {
     if (!currentCard) return;
     setShowAnswer(false);
-    
-    if (!currentCard.id.startsWith("mock-")) {
-      await rateFlashcard(currentCard.id, rating);
-    }
-    
-    // Keep index within range
-    if (currentIndex >= mockDueFlashcards.length - 1) {
-      setCurrentIndex(0);
-    } else {
-      setCurrentIndex(prev => prev + 1);
-    }
-  };
+
+    await rateFlashcard(currentCard.id, rating);
+
+    setCurrentIndex((index) => {
+      const remainingCount = dueFlashcards.length - 1;
+      if (remainingCount <= 0) return 0;
+      return Math.min(index, remainingCount - 1);
+    });
+  }, [currentCard, dueFlashcards.length, rateFlashcard]);
 
   const handleScan = async () => {
     setScanStatus("Scanning...");
@@ -77,7 +65,7 @@ export default function CardReviewSession() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [currentCard, showAnswer, currentIndex, mockDueFlashcards]);
+  }, [currentCard, showAnswer, handleRate]);
 
   if (!currentCard) {
     return (
@@ -116,7 +104,7 @@ export default function CardReviewSession() {
         <div className="mb-6 flex items-center justify-between border-b border-[#eee8dc] pb-4 text-xs md:text-sm text-[#647067]">
           <span className="flex items-center gap-2 font-semibold">
             <Brain size={16} className="text-[#2f6f73]" />
-            FSRS 主动回忆制卡 ({currentIndex + 1} / {mockDueFlashcards.length})
+            FSRS 主动回忆制卡 ({currentIndex + 1} / {dueFlashcards.length})
           </span>
           <span className="inline-flex items-center gap-2 rounded-full bg-[#f8f5ee] px-2.5 py-1 text-xs">
             <Keyboard size={14} className="text-[#8a938c]" />

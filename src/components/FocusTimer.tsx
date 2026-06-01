@@ -121,7 +121,7 @@ export default function FocusTimer({
       return;
     }
 
-    audio.src = `/audio/${sound}.mp3`;
+    audio.src = `/audio/${sound}.ogg`;
     audio.loop = true;
     void audio.play().catch(() => undefined);
   }, [sound]);

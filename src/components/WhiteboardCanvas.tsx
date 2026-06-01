@@ -6,7 +6,10 @@ import {
   ReactFlow,
   useEdgesState,
   useNodesState,
+  addEdge,
+  type Connection,
   type Edge,
+  type EdgeChange,
   type Node,
 } from "@xyflow/react";
 import { X, Sparkles, Loader2, BookOpen } from "lucide-react";
@@ -20,13 +23,14 @@ const nodeTypes = {
   scheduleNode: CustomScheduleNode,
 };
 
-const dagreGraph = new dagre.graphlib.Graph();
-dagreGraph.setDefaultEdgeLabel(() => ({}));
-
 const getLayoutedElements = (nodes: Node[], edges: Edge[]) => {
+  const dagreGraph = new dagre.graphlib.Graph();
+  dagreGraph.setDefaultEdgeLabel(() => ({}));
   dagreGraph.setGraph({ rankdir: "LR", nodesep: 80, ranksep: 120 });
 
-  nodes.forEach((node) => {
+  const layoutedNodes = nodes.map((node) => ({ ...node, position: { ...node.position } }));
+
+  layoutedNodes.forEach((node) => {
     // 预估节点宽高
     dagreGraph.setNode(node.id, { width: 220, height: 100 });
   });
@@ -37,10 +41,10 @@ const getLayoutedElements = (nodes: Node[], edges: Edge[]) => {
 
   dagre.layout(dagreGraph);
 
-  nodes.forEach((node) => {
+  layoutedNodes.forEach((node) => {
     const nodeWithPosition = dagreGraph.node(node.id);
     // 只对尚未保存坐标的节点进行自动布局
-    if (node.position.x === 0 && node.position.y === 0 && !node.data.hasManualPosition) {
+    if (nodeWithPosition && node.position.x === 0 && node.position.y === 0 && !node.data.hasManualPosition) {
       node.position = {
         x: nodeWithPosition.x - 220 / 2,
         y: nodeWithPosition.y - 100 / 2,
@@ -48,17 +52,18 @@ const getLayoutedElements = (nodes: Node[], edges: Edge[]) => {
     }
   });
 
-  return { nodes, edges };
+  return { nodes: layoutedNodes, edges };
 };
 
 export default function WhiteboardCanvas() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const nodeRefs = useRef<Map<string, Node>>(new Map());
+  const shouldPersistEdgesRef = useRef(false);
   const [isCanvasModeSuggested, setIsCanvasModeSuggested] = useState(false);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
-  const { saveNodePositions, getFlashcardsByItem } = useChronosStore();
+  const { saveNodePositions, getFlashcardsByItem, saveWhiteboardEdges } = useChronosStore();
 
   // 卡片大纲双击穿透状态
   const [drilldownItem, setDrilldownItem] = useState<{ id: string; title: string } | null>(null);
@@ -69,24 +74,11 @@ export default function WhiteboardCanvas() {
     const loadWhiteboardData = async () => {
       try {
         const rawData = await listWhiteboardData();
-        
+
         // Construct dynamic ReactFlow nodes
         const dynamicNodes: Node[] = [];
         const dynamicEdges: Edge[] = [];
-
-        // 插入测试使用的 Mock 数据，方便 UI 调试
-        if (rawData.items.length === 0 && rawData.schedules.length === 0) {
-          rawData.items = [
-            { id: "mock-item-1", title: "量子力学基础", type: "note" },
-            { id: "mock-item-2", title: "React 源码解析", type: "note" },
-            { id: "mock-item-3", title: "如何保持专注与心流", type: "note" },
-          ];
-          rawData.schedules = [
-            { id: "mock-sch-1", title: "复习量子力学", type: "srs_review", start_time: 0, end_time: 0, status: "pending", focus_duration: 0, item_id: "mock-item-1" },
-            { id: "mock-sch-2", title: "整理 React 笔记", type: "normal", start_time: 0, end_time: 0, status: "pending", focus_duration: 0, item_id: "mock-item-2" },
-            { id: "mock-sch-3", title: "阅读心流理论", type: "normal", start_time: 0, end_time: 0, status: "pending", focus_duration: 0, item_id: "mock-item-3" },
-          ];
-        }
+        const itemIds = new Set(rawData.items.map((item) => item.id));
 
         // Render notes (items)
         rawData.items.forEach((item) => {
@@ -111,31 +103,40 @@ export default function WhiteboardCanvas() {
             data: { label: `${isSrs ? "💡 SRS" : "📅 Task"} - ${sch.title}`, hasManualPosition: hasManual },
           });
 
-          // Link schedule to notes if relevant titles match
-          rawData.items.forEach((item) => {
-            const itemTitle = (item.title || "").toLowerCase();
-            const schTitle = sch.title.toLowerCase();
-            if (itemTitle && (schTitle.includes(itemTitle) || itemTitle.includes(schTitle))) {
-              dynamicEdges.push({
-                id: `edge-${item.id}-${sch.id}`,
-                source: `item-${item.id}`,
-                target: `schedule-${sch.id}`,
-                animated: isSrs,
-                style: { stroke: isSrs ? "#bc5f4d" : "#2f6f73", strokeWidth: 2, opacity: 0.6 }
-              });
-            }
-          });
+          if (sch.item_id && itemIds.has(sch.item_id)) {
+            dynamicEdges.push({
+              id: `system-item-${sch.item_id}-schedule-${sch.id}`,
+              source: `item-${sch.item_id}`,
+              target: `schedule-${sch.id}`,
+              animated: isSrs,
+              data: { persisted: false },
+              style: { stroke: isSrs ? "#bc5f4d" : "#2f6f73", strokeWidth: 2, opacity: 0.6 }
+            });
+          }
         });
+
+        // Load custom edges
+        if (rawData.edges) {
+          rawData.edges.forEach((edge) => {
+            dynamicEdges.push({
+              id: edge.id,
+              source: edge.source,
+              target: edge.target,
+              data: { persisted: true },
+              style: { stroke: "#666", strokeWidth: 2 }
+            });
+          });
+        }
 
         // Add a default connector node if empty
         if (dynamicNodes.length === 0) {
           dynamicNodes.push(
-            { id: "1", type: "noteNode", position: { x: 100, y: 100 }, data: { label: "No cards yet. Start dragging notes!", hasManualPosition: true } }
+            { id: "empty-whiteboard", type: "noteNode", position: { x: 100, y: 100 }, data: { label: "暂无知识节点。请先同步 notebook 笔记。", hasManualPosition: true } }
           );
         }
 
         const { nodes: layoutedNodes, edges: layoutedEdges } = getLayoutedElements(dynamicNodes, dynamicEdges);
-        
+
         setNodes(layoutedNodes);
         setEdges(layoutedEdges);
       } catch (e) {
@@ -180,6 +181,36 @@ export default function WhiteboardCanvas() {
     void saveNodePositions(positions);
   };
 
+  const onConnect = (connection: Connection) => {
+    shouldPersistEdgesRef.current = true;
+    const newEdge = {
+      ...connection,
+      id: `edge-${connection.source}-${connection.target}`,
+      data: { persisted: true },
+    } as Edge;
+    setEdges((eds) => addEdge(newEdge, eds));
+  };
+
+  const handleEdgesChange = (changes: EdgeChange[]) => {
+    if (changes.some((change) => change.type !== "select")) {
+      shouldPersistEdgesRef.current = true;
+    }
+    onEdgesChange(changes);
+  };
+
+  useEffect(() => {
+    if (!shouldPersistEdgesRef.current) return;
+
+    const customEdges = edges
+      .filter((edge) => edge.data?.persisted === true)
+      .map((edge) => ({
+        id: edge.id,
+        source: edge.source,
+        target: edge.target,
+      }));
+    void saveWhiteboardEdges(customEdges);
+  }, [edges, saveWhiteboardEdges]);
+
   // 双击大纲卡片节点：穿透展示内部包含的所有 flashcards 闪卡条目
   const handleNodeDoubleClick = async (_event: React.MouseEvent, node: Node) => {
     if (!node.id.startsWith("item-")) return;
@@ -216,8 +247,9 @@ export default function WhiteboardCanvas() {
           nodes={nodes}
           nodeTypes={nodeTypes}
           nodesDraggable
-          onEdgesChange={onEdgesChange}
+          onEdgesChange={handleEdgesChange}
           onNodesChange={onNodesChange}
+          onConnect={onConnect}
           onNodeDragStop={handleNodeDragStop}
           onNodeDoubleClick={handleNodeDoubleClick}
           onlyRenderVisibleElements

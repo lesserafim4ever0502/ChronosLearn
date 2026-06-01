@@ -1,7 +1,11 @@
 import { Handle, Position } from "@xyflow/react";
 import { StickyNote, CalendarClock } from "lucide-react";
 
-export function CustomNoteNode({ data }: { data: any }) {
+interface WhiteboardNodeData {
+  label: string;
+}
+
+export function CustomNoteNode({ data }: { data: WhiteboardNodeData }) {
   return (
     <div className="rounded-xl border border-[#d9d2c3] bg-[#fffdf9] p-3 text-[#23352d] shadow-sm transition-all hover:shadow-md w-[200px]">
       <div className="flex items-center gap-2 mb-2 border-b border-[#eee8dc] pb-2">
@@ -19,7 +23,7 @@ export function CustomNoteNode({ data }: { data: any }) {
   );
 }
 
-export function CustomScheduleNode({ data }: { data: any }) {
+export function CustomScheduleNode({ data }: { data: WhiteboardNodeData }) {
   const isSrs = data.label.includes("💡 SRS");
   const title = data.label.replace("💡 SRS - ", "").replace("📅 Task - ", "");
 

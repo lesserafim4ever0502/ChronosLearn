@@ -1,0 +1,74 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+本文件记录项目的重要变更。
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+
+- EN: Scaffolded the ChronosLearn Tauri v2 + React + TypeScript MVP application.
+- ZH: 初始化 ChronosLearn Tauri v2 + React + TypeScript MVP 应用。
+- EN: Added Rust SQLite WAL initialization, schedule persistence commands, Markdown flashcard parsing, FSRS background command, and Named Pipe JSON-RPC placeholder.
+- ZH: 新增 Rust SQLite WAL 初始化、日程持久化命令、Markdown 闪卡解析、FSRS 后台命令和 Named Pipe JSON-RPC 预留服务。
+- EN: Added calendar workspace, focus timer, active recall session, ReactFlow whiteboard, Zustand store, and Tauri bridge.
+- ZH: 新增日历工作台、专注番茄钟、主动回忆会话、ReactFlow 白板、Zustand 状态和 Tauri bridge。
+- EN: Added editable task pool items, task creation, grip-only dragging, and draggable ReactFlow whiteboard nodes.
+- ZH: 新增可编辑任务池、新建任务、仅通过 grip 拖拽任务，以及可拖动的 ReactFlow 白板节点。
+- EN: Added due schedule reminders through the WebView notification API with local duplicate suppression.
+- ZH: 新增基于 WebView 通知 API 的到点日程提醒，并使用本地去重避免重复弹窗。
+
+### Changed
+
+- EN: Enhanced `FocusTimer` to support stateful memory and SQLite persistence, auto-saving progress every 5 seconds, upon pausing, and upon closing/unmounting, with custom visual breathing green glow effects.
+- ZH: 增强 `FocusTimer` 以支持状态记忆和 SQLite 数据库持久化，实现每 5 秒、暂停以及关闭/卸载时自动保存专注进度，并新增了呼吸绿光视觉特效。
+- EN: Replaced the default Tauri template UI with the ChronosLearn MVP workspace.
+- ZH: 将默认 Tauri 模板界面替换为 ChronosLearn MVP 工作台。
+- EN: Moved relative SQLite database directories to the OS app data directory to prevent Tauri dev watcher restart loops.
+- ZH: 将相对 SQLite 数据库目录解析到系统应用数据目录，避免 Tauri dev watcher 因 WAL 文件变化反复重启。
+- EN: Changed calendar loading to use the visible week range, added top horizontal scrolling, made dropped task duration consistent, and enabled dragging existing schedule blocks.
+- ZH: 日历改为加载可见周范围，新增顶部横向滚动，统一拖入任务时长，并支持拖动已有排程块。
+- EN: Reworked the calendar into Day, Work Week, and Week modes with mobile-first Day layout, mobile task drawer, drop preview, and resize handles.
+- ZH: 将日历重构为 Day、Work Week、Week 三种模式，支持移动端优先 Day 布局、移动任务抽屉、拖拽落点预览和时长调整手柄。
+- EN: Increased the default desktop window size so the Work Week calendar fits on first launch.
+- ZH: 调整默认桌面窗口尺寸，使首次启动即可完整展示工作日视图。
+- EN: Aligned task input and add button sizing in the task pool.
+- ZH: 对齐任务池输入框与新增按钮的高度和布局。
+
+### Fixed
+
+- EN: Removed development fallback console logging that could trigger Antigravity/Electron `EPIPE` main-process errors.
+- ZH: 移除开发 fallback 的控制台日志，避免触发 Antigravity/Electron `EPIPE` 主进程错误。
+- EN: Removed header loading-text flicker and moved calendar drag previews to DOM-level updates to reduce drag jank.
+- ZH: 移除头部加载文案闪烁，并将日历拖拽预览改为 DOM 级更新以降低拖拽卡顿。
+- EN: Prevented task edit confirmation clicks from re-entering edit mode.
+- ZH: 修复任务编辑确认按钮点击后高概率重新进入编辑态的问题。
+- EN: Removed transform transitions from schedule dragging and throttled pointer transforms with `requestAnimationFrame`.
+- ZH: 移除日程拖拽中的 transform 过渡，并使用 `requestAnimationFrame` 节流指针位移更新。
+- EN: Fixed schedule visibility flicker by making calendar range loading authoritative and ignoring stale schedule load responses.
+- ZH: 修复日程刷新后闪烁或随机消失的问题，日历范围加载成为唯一来源，并忽略过期的日程加载响应。
+- EN: Disabled accidental text selection across the interactive workspace while preserving text selection inside editing controls.
+- ZH: 全局屏蔽交互工作区的误触文本选中，同时保留编辑控件内的文本选择。
+- EN: Fixed vertical calendar grid misalignment by forcing all hour columns grid cells to matching `hourHeight` (72px) inline style.
+- ZH: 修复日历网格垂直方向的高度错位，通过在所有日期列的网格单元格中强制注入对应的内联高度（72px）。
+- EN: Unified the top and bottom "Now" indicator capsules into a single vertically centered sticky floating capsule that snaps horizontally to the current column, has a narrower visual appearance, and excludes the current time text for maximum adaptability.
+- ZH: 将原顶部 and 底部“Now”时间轴吸附胶囊合二为一，优化为在当前时间滚动出视口时，始终在今天那一列的垂直正中位置浮动，宽度更窄，去除了当前具体时间，使窗口自适应效果更加稳健。
+- EN: Added global elegant thin webkit scrollbar customization to fade the scrollbars and highlight the visual distinction between the scrollbar and app workspace.
+- ZH: 新增了全局极细、低调且优雅的半透明自定义滚动条风格，淡化了底部横向滚动条 and 右侧竖向滚动条，突出了应用的视觉主体。
+- EN: Enhanced week view schedule blocks taller than 30 minutes to dynamically show their time duration underneath the title, matching the day view while preventing text overflow using adaptive line-clamping.
+- ZH: 增强了周视图中大于 30 分钟（非半卡片）的日程排程块，使其可以在标题下方动态显示时间段，与单日视图体验保持一致，并根据高度自适应行数截断以防御文字溢出。
+- EN: Fixed an issue in the task pool where right-clicking a task card to delete it mistakenly triggered pointerup events and opened the task editor overlay simultaneously.
+- ZH: 修复了任务池中右键删除卡片时会错误触发指针抬起事件，导致删除对话框与编辑详情窗体同时弹出的缺陷。
+- EN: Fixed horizontal scrollbar jumping in the week view during view switching or tab navigation by replacing the cascading delayed timeouts with a single robust 60ms layout calibration.
+- ZH: 修复了切换页面或视图时周视图滚动条产生莫名跳动和二次回跳的缺陷，精简并重构了自适应定位今天列的级联延时机制，仅保留单个极短的 60ms 初始校准。
+- EN: Unified all schedule editor entries (both click and double-click) to always open in the elegant side floating panel instead of the centered modal, introducing dynamic screen boundary and orientation detection to guarantee perfect layout fitting under any screen size.
+- ZH: 统一了所有日程编辑入口（单击与双击），使其完全以精致侧浮动面板形式呈现，并引入了动态屏幕尺寸监听与水平/垂直防溢出边界检测算法，确保在任何分辨率下浮窗都能完整对齐和展示。
+- EN: Enhanced the schedule editor configuration floating window to support complete viewport self-adaptation. Added width clamping and horizontal centering on extremely narrow screens, alongside vertical height boundaries capping at 100vh - 32px and form scrolling to ensure all interactive inputs and buttons remain 100% visible and accessible.
+- ZH: 增强了日程属性配置浮窗的全局视口自适应机制，支持在极窄屏幕下限制宽度并自动居中，在矮屏设备下强制限制最大高度并启用内部滚动，确保头部标题与底部交互操作按钮 100% 完整显示且永不溢出。
+- EN: Designed a persistent global scrollbar memory mechanism that preserves both horizontal and vertical scrollbar positions across unmounts/remounts and view switching. Implemented synchronous useLayoutEffect scroll restoration before paint, completely bypassing view-mounting transitions to achieve absolute zero jumping and zero white flashes.
+- ZH: 设计并实现了持久性全局滚动位置记忆机制，跨页面/视图切换深度保留横向今天列与纵向工作时刻滚动坐标。采用 useLayoutEffect 在 DOM 绘制前同步瞬时恢复位置，彻底停用不透明度淡入动画，实现绝对“零跳动、零白闪”的高端质感体验。
+- EN: Implemented a 280ms Hover Intent Delay (mouse enter delay) for the schedule block preview overlays. Added active ref timeout clearing to completely filter out accidental cursor sweeps across the grid, ensuring overlays only pop up when intentionally hovered.
+- ZH: 为日程排程块气泡浮窗设计并引入了 280ms 的“悬停意图延迟”（Hover Intent Delay）过滤机制。通过组件级 Ref 定时器动态拦截，彻底过滤了用户鼠标无意划过网格时的触发噪声，仅在停留意图明确时才平滑显现，收放自如。

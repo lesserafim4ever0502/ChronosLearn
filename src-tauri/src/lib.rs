@@ -38,6 +38,7 @@ pub fn run() {
             database::review_flashcard,
             database::list_whiteboard_data,
             database::save_whiteboard_positions,
+            database::save_whiteboard_edges,
             database::complete_schedule_focus,
             database::list_flashcards_by_item,
             fsrs_engine::calculate_card_fsrs,

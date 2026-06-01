@@ -81,71 +81,23 @@ export interface WhiteboardSchedule {
   y?: number | null;
 }
 
+export interface WhiteboardEdge {
+  id: string;
+  source: string;
+  target: string;
+}
+
 export interface WhiteboardData {
   items: WhiteboardItem[];
   schedules: WhiteboardSchedule[];
+  edges: WhiteboardEdge[];
 }
 
-const now = Date.now();
-const mockSchedules: Schedule[] = [
-  {
-    id: "mock-schedule-1",
-    item_id: null,
-    title: "Review: TCP three-way handshake",
-    start_time: startOfToday() + 9 * 60 * 60 * 1000,
-    end_time: startOfToday() + 9.5 * 60 * 60 * 1000,
-    type: "srs_review",
-    status: "pending",
-    focus_duration: 0,
-    created_at: now,
-  },
-  {
-    id: "mock-schedule-2",
-    item_id: null,
-    title: "Build ChronosLearn calendar shell",
-    start_time: startOfToday() + 14 * 60 * 60 * 1000,
-    end_time: startOfToday() + 15.5 * 60 * 60 * 1000,
-    type: "normal",
-    status: "pending",
-    focus_duration: 0,
-    created_at: now,
-  },
-];
+const mockSchedules: Schedule[] = [];
 const mockScheduleStorageKey = "chronoslearn.mockSchedules";
 const mockFlashcardStorageKey = "chronoslearn.mockFlashcards";
 const mockWhiteboardPositionStorageKey = "chronoslearn.mockWhiteboardPositions";
-const mockFlashcards: Flashcard[] = [
-  {
-    id: "mock-note#0",
-    item_id: "mock-note",
-    front: "TCP 和 UDP 的核心区别是什么？",
-    back: "TCP 是面向连接的可靠传输，UDP 是无连接的尽力而为传输。",
-    state: 0,
-    difficulty: 0,
-    stability: 0,
-    retrievability: 0,
-    reps: 0,
-    lapses: 0,
-    last_review: null,
-    next_review: now - 1_000,
-    created_at: now,
-  },
-  {
-    id: "mock-note#1",
-    item_id: "mock-note",
-    front: "在计算机网络中，[...] 用于建立 TCP 连接。",
-    back: "三次握手",
-    state: 0,
-    difficulty: 0,
-    stability: 0,
-    retrievability: 0,
-    reps: 0,
-    lapses: 0,
-    last_review: null,
-    next_review: now - 1_000,
-    created_at: now,
-  },
-];
+const mockFlashcards: Flashcard[] = [];
 
 export async function initDatabase(dbDir: string) {
   return withMock("init_database", { dbDir }, `${dbDir}/metadata.db`);
@@ -208,11 +160,12 @@ export async function scanMarkdownCards(rootDir: string): Promise<Flashcard[]> {
 }
 
 export async function scanAndSyncFlashcards(rootDir: string): Promise<number> {
-  const cards = await withMock("sync_markdown_cards", { rootDir }, readMockFlashcards());
+  const count = await withMock("scan_and_sync_flashcards", { rootDir }, readMockFlashcards().length);
   if (import.meta.env.DEV) {
+    const cards = await listDueFlashcards();
     window.localStorage.setItem(mockFlashcardStorageKey, JSON.stringify(cards));
   }
-  return cards.length;
+  return count;
 }
 
 export async function listDueFlashcards(): Promise<Flashcard[]> {
@@ -226,12 +179,12 @@ export async function listDueFlashcards(): Promise<Flashcard[]> {
 }
 
 export async function reviewFlashcard(id: string, rating: number): Promise<Flashcard> {
-  const card = readMockFlashcards().find((item) => item.id === id) ?? {
-    ...mockFlashcards[0],
-    id,
-  };
-  const fallback = applyMockReview(card, rating);
-  const reviewed = await withMock("review_flashcard", { cardId: id, rating }, fallback);
+  const card = readMockFlashcards().find((item) => item.id === id);
+  if (!card && !isTauriRuntime()) {
+    throw new Error(`flashcard not found: ${id}`);
+  }
+  const fallback = card ? applyMockReview(card, rating) : createMissingFlashcardFallback(id);
+  const reviewed = await withMock("review_flashcard", { id, rating }, fallback);
   if (import.meta.env.DEV) {
     writeMockFlashcard(reviewed);
   }
@@ -240,10 +193,7 @@ export async function reviewFlashcard(id: string, rating: number): Promise<Flash
 
 export async function listWhiteboardData(): Promise<WhiteboardData> {
   const fallback: WhiteboardData = {
-    items: [
-      { id: "capture-note-1", title: "计算机网络原理", type: "note", x: 40, y: 0 },
-      { id: "capture-note-2", title: "FSRS 记忆曲线公式", type: "note", x: 40, y: 130 },
-    ],
+    items: [],
     schedules: readMockSchedules().map((schedule, index) => ({
       id: schedule.id,
       title: schedule.title,
@@ -256,9 +206,14 @@ export async function listWhiteboardData(): Promise<WhiteboardData> {
       x: 320,
       y: index * 120,
     })),
+    edges: [],
   };
 
   return withMock("list_whiteboard_data", {}, applyMockWhiteboardPositions(fallback));
+}
+
+export async function saveWhiteboardEdges(edges: WhiteboardEdge[]): Promise<void> {
+  return withMock("save_whiteboard_edges", { edges }, undefined);
 }
 
 export async function saveWhiteboardPositions(
@@ -316,12 +271,16 @@ async function withMock<T>(
   try {
     return await invoke<T>(command, args);
   } catch (error) {
-    if (import.meta.env.DEV) {
+    if (import.meta.env.DEV && !isTauriRuntime()) {
       return fallback;
     }
 
     throw error;
   }
+}
+
+function isTauriRuntime() {
+  return "__TAURI_INTERNALS__" in window;
 }
 
 function startOfToday() {
@@ -349,12 +308,22 @@ function writeMockSchedule(schedule: Schedule) {
   window.localStorage.setItem(mockScheduleStorageKey, JSON.stringify(next));
 }
 
+function isLegacyMockFlashcard(card: Flashcard) {
+  return (
+    card.id.startsWith("mock-note#") ||
+    card.item_id === "mock-note" ||
+    card.item_id === "computer_network"
+  );
+}
+
 function readMockFlashcards() {
   const stored = window.localStorage.getItem(mockFlashcardStorageKey);
   if (!stored) return mockFlashcards;
 
   try {
-    return JSON.parse(stored) as Flashcard[];
+    return (JSON.parse(stored) as Flashcard[]).filter(
+      (card) => !isLegacyMockFlashcard(card),
+    );
   } catch {
     return mockFlashcards;
   }
@@ -366,6 +335,24 @@ function writeMockFlashcard(card: Flashcard) {
     ? cards.map((item) => (item.id === card.id ? card : item))
     : [...cards, card];
   window.localStorage.setItem(mockFlashcardStorageKey, JSON.stringify(next));
+}
+
+function createMissingFlashcardFallback(id: string): Flashcard {
+  return {
+    id,
+    item_id: "missing",
+    front: "",
+    back: "",
+    state: 0,
+    difficulty: 0,
+    stability: 0,
+    retrievability: 0,
+    reps: 0,
+    lapses: 0,
+    last_review: null,
+    next_review: Date.now(),
+    created_at: Date.now(),
+  };
 }
 
 function applyMockReview(card: Flashcard, rating: number): Flashcard {
@@ -398,8 +385,9 @@ function applyMockWhiteboardPositions(data: WhiteboardData): WhiteboardData {
         const position = positionById.get(`schedule-${schedule.id}`);
         return position ? { ...schedule, x: position.x, y: position.y } : schedule;
       }),
+      edges: data.edges,
     };
-  } catch {
+  } catch (err) {
     return data;
   }
 }

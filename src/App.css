@@ -87,3 +87,48 @@ button {
 .timer-running {
   animation: timerGlow 3s ease-in-out infinite;
 }
+
+/* 全局定制的极细、低调且优雅的半透明滚动条，默认隐藏或极淡，鼠标悬浮时淡入，避免视觉杂乱 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+  background-color: transparent;
+}
+
+::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(47, 111, 115, 0.08); /* 超轻的松绿灰色半透明 */
+  border-radius: 9999px;
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+  transition: background-color 0.22s ease-in-out;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(47, 111, 115, 0.28); /* 鼠标悬浮时微微加深 */
+}
+
+/* 兼容 Firefox 系统的淡化滚动条配置 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(47, 111, 115, 0.08) transparent;
+}
+
+/* 自定义排程悬浮卡片微动动画 */
+@keyframes tooltipFadeIn {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-tooltip {
+  animation: tooltipFadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

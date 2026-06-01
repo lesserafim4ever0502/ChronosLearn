@@ -151,15 +151,15 @@ pub fn upsert_schedule(input: ScheduleInput, state: State<'_, AppState>) -> Resu
 #[tauri::command]
 pub fn scan_and_sync_flashcards(root_dir: String, state: State<'_, AppState>) -> Result<usize, String> {
     let parsed_cards = crate::parser::scan_markdown_cards(root_dir)?;
-    
+
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;
     if guard.is_none() {
         *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
     }
     let conn = guard.as_mut().ok_or("database is not initialized")?;
-    
+
     let tx = conn.transaction().map_err(|error| error.to_string())?;
-    
+
     for card in &parsed_cards {
         // Insert stub items to avoid FOREIGN KEY errors
         tx.execute(
@@ -167,7 +167,7 @@ pub fn scan_and_sync_flashcards(root_dir: String, state: State<'_, AppState>) ->
              VALUES (?1, 'note', ?2, 'pending', ?3, ?3)",
             params![card.item_id, card.item_id, card.created_at],
         ).map_err(|error| error.to_string())?;
-        
+
         tx.execute(
             "INSERT INTO flashcards (
                 id, item_id, front, back, state, difficulty, stability, retrievability, reps, lapses, last_review, next_review, created_at
@@ -192,7 +192,7 @@ pub fn scan_and_sync_flashcards(root_dir: String, state: State<'_, AppState>) ->
             ],
         ).map_err(|error| error.to_string())?;
     }
-    
+
     tx.commit().map_err(|error| error.to_string())?;
     Ok(parsed_cards.len())
 }
@@ -204,14 +204,14 @@ pub fn list_due_flashcards(state: State<'_, AppState>) -> Result<Vec<ParsedFlash
         *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
     }
     let conn = guard.as_ref().ok_or("database is not initialized")?;
-    
+
     let mut stmt = conn.prepare(
         "SELECT id, item_id, front, back, state, difficulty, stability, retrievability, reps, lapses, last_review, next_review, created_at
          FROM flashcards
          WHERE next_review <= ?1
          ORDER BY next_review ASC"
     ).map_err(|error| error.to_string())?;
-    
+
     let now = Local::now().timestamp_millis();
     let rows = stmt.query_map(params![now], |row| {
         Ok(ParsedFlashcard {
@@ -230,7 +230,7 @@ pub fn list_due_flashcards(state: State<'_, AppState>) -> Result<Vec<ParsedFlash
             created_at: row.get(12)?,
         })
     }).map_err(|error| error.to_string())?;
-    
+
     let cards: Result<Vec<_>, _> = rows.collect();
     cards.map_err(|error| error.to_string())
 }
@@ -239,7 +239,7 @@ pub fn list_due_flashcards(state: State<'_, AppState>) -> Result<Vec<ParsedFlash
 pub async fn review_flashcard(id: String, rating: u32) -> Result<ParsedFlashcard, String> {
     tokio::task::spawn_blocking(move || -> Result<ParsedFlashcard, String> {
         let conn = init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?;
-        
+
         let mut card = conn.query_row(
             "SELECT id, item_id, front, back, state, difficulty, stability, retrievability, reps, lapses, last_review, next_review, created_at
              FROM flashcards WHERE id = ?1",
@@ -262,7 +262,7 @@ pub async fn review_flashcard(id: String, rating: u32) -> Result<ParsedFlashcard
                 })
             }
         ).map_err(|error| error.to_string())?;
-        
+
         let fsrs_input = crate::fsrs_engine::FsrsInput {
             stability: card.stability,
             difficulty: card.difficulty,
@@ -272,7 +272,7 @@ pub async fn review_flashcard(id: String, rating: u32) -> Result<ParsedFlashcard
             last_review: card.last_review,
         };
         let fsrs_result = crate::fsrs_engine::calculate_schedule(fsrs_input)?;
-        
+
         card.stability = fsrs_result.stability;
         card.difficulty = fsrs_result.difficulty;
         card.retrievability = fsrs_result.retrievability;
@@ -281,7 +281,7 @@ pub async fn review_flashcard(id: String, rating: u32) -> Result<ParsedFlashcard
         card.last_review = Some(Local::now().timestamp_millis());
         card.next_review = fsrs_result.next_review;
         card.state = 2; // Reviewed
-        
+
         conn.execute(
             "UPDATE flashcards SET
                 state = ?1, difficulty = ?2, stability = ?3, retrievability = ?4, reps = ?5, lapses = ?6, last_review = ?7, next_review = ?8
@@ -298,7 +298,7 @@ pub async fn review_flashcard(id: String, rating: u32) -> Result<ParsedFlashcard
                 card.id
             ],
         ).map_err(|error| error.to_string())?;
-        
+
         Ok(card)
     }).await.map_err(|error| error.to_string())?
 }
@@ -310,13 +310,13 @@ pub fn list_whiteboard_data(state: State<'_, AppState>) -> Result<serde_json::Va
         *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
     }
     let conn = guard.as_ref().ok_or("database is not initialized")?;
-    
+
     let mut stmt_items = conn.prepare(
         "SELECT i.id, i.customTitle, i.type, n.x, n.y
          FROM items i
          LEFT JOIN whiteboard_nodes n ON n.id = 'item-' || i.id"
     ).map_err(|error| error.to_string())?;
-    
+
     let rows_items = stmt_items.query_map([], |row| {
         Ok(serde_json::json!({
             "id": row.get::<_, String>(0)?,
@@ -328,28 +328,41 @@ pub fn list_whiteboard_data(state: State<'_, AppState>) -> Result<serde_json::Va
     }).map_err(|error| error.to_string())?;
     let items: Result<Vec<_>, _> = rows_items.collect();
     let items = items.map_err(|error| error.to_string())?;
-    
+
     let mut stmt_schedules = conn.prepare(
-        "SELECT s.id, s.title, s.type, n.x, n.y
+        "SELECT s.id, s.title, s.type, s.item_id, n.x, n.y
          FROM schedules s
          LEFT JOIN whiteboard_nodes n ON n.id = 'schedule-' || s.id"
     ).map_err(|error| error.to_string())?;
-    
+
     let rows_schedules = stmt_schedules.query_map([], |row| {
         Ok(serde_json::json!({
             "id": row.get::<_, String>(0)?,
             "title": row.get::<_, String>(1)?,
             "type": row.get::<_, String>(2)?,
-            "x": row.get::<_, Option<f64>>(3)?,
-            "y": row.get::<_, Option<f64>>(4)?
+            "item_id": row.get::<_, Option<String>>(3)?,
+            "x": row.get::<_, Option<f64>>(4)?,
+            "y": row.get::<_, Option<f64>>(5)?
         }))
     }).map_err(|error| error.to_string())?;
     let schedules: Result<Vec<_>, _> = rows_schedules.collect();
     let schedules = schedules.map_err(|error| error.to_string())?;
-    
+
+    let mut stmt_edges = conn.prepare("SELECT id, source, target FROM whiteboard_edges").map_err(|e| e.to_string())?;
+    let rows_edges = stmt_edges.query_map([], |row| {
+        Ok(serde_json::json!({
+            "id": row.get::<_, String>(0)?,
+            "source": row.get::<_, String>(1)?,
+            "target": row.get::<_, String>(2)?
+        }))
+    }).map_err(|e| e.to_string())?;
+    let edges: Result<Vec<_>, _> = rows_edges.collect();
+    let edges = edges.map_err(|e| e.to_string())?;
+
     Ok(serde_json::json!({
         "items": items,
-        "schedules": schedules
+        "schedules": schedules,
+        "edges": edges
     }))
 }
 
@@ -360,13 +373,40 @@ pub fn save_whiteboard_positions(positions: Vec<NodePositionInput>, state: State
         *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
     }
     let conn = guard.as_mut().ok_or("database is not initialized")?;
-    
+
     let tx = conn.transaction().map_err(|error| error.to_string())?;
     for pos in &positions {
         tx.execute(
             "INSERT INTO whiteboard_nodes (id, x, y) VALUES (?1, ?2, ?3)
              ON CONFLICT(id) DO UPDATE SET x = excluded.x, y = excluded.y",
             params![pos.id, pos.x, pos.y],
+        ).map_err(|error| error.to_string())?;
+    }
+    tx.commit().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[derive(Debug, Deserialize)]
+pub struct EdgeInput {
+    pub id: String,
+    pub source: String,
+    pub target: String,
+}
+
+#[tauri::command]
+pub fn save_whiteboard_edges(edges: Vec<EdgeInput>, state: State<'_, AppState>) -> Result<(), String> {
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_mut().ok_or("database is not initialized")?;
+
+    let tx = conn.transaction().map_err(|error| error.to_string())?;
+    tx.execute("DELETE FROM whiteboard_edges", []).map_err(|error| error.to_string())?;
+    for edge in &edges {
+        tx.execute(
+            "INSERT INTO whiteboard_edges (id, source, target) VALUES (?1, ?2, ?3)",
+            params![edge.id, edge.source, edge.target],
         ).map_err(|error| error.to_string())?;
     }
     tx.commit().map_err(|error| error.to_string())?;
@@ -380,7 +420,7 @@ pub fn complete_schedule_focus(schedule_id: String, duration_seconds: i64, state
         *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
     }
     let conn = guard.as_mut().ok_or("database is not initialized")?;
-    
+
     conn.execute(
         "UPDATE schedules SET
             status = 'completed',
@@ -388,7 +428,7 @@ pub fn complete_schedule_focus(schedule_id: String, duration_seconds: i64, state
          WHERE id = ?2",
         params![duration_seconds, schedule_id],
     ).map_err(|error| error.to_string())?;
-    
+
     Ok(())
 }
 
@@ -399,10 +439,10 @@ pub fn delete_schedule(id: String, state: State<'_, AppState>) -> Result<(), Str
         *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
     }
     let conn = guard.as_mut().ok_or("database is not initialized")?;
-    
+
     conn.execute("DELETE FROM schedules WHERE id = ?1", params![id])
         .map_err(|error| error.to_string())?;
-    
+
     Ok(())
 }
 
@@ -413,14 +453,14 @@ pub fn list_flashcards_by_item(item_id: String, state: State<'_, AppState>) -> R
         *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
     }
     let conn = guard.as_ref().ok_or("database is not initialized")?;
-    
+
     let mut stmt = conn.prepare(
         "SELECT id, item_id, front, back, state, difficulty, stability, retrievability, reps, lapses, last_review, next_review, created_at
          FROM flashcards
          WHERE item_id = ?1
          ORDER BY created_at ASC"
     ).map_err(|error| error.to_string())?;
-    
+
     let rows = stmt.query_map(params![item_id], |row| {
         Ok(ParsedFlashcard {
             id: row.get(0)?,
@@ -438,7 +478,7 @@ pub fn list_flashcards_by_item(item_id: String, state: State<'_, AppState>) -> R
             created_at: row.get(12)?,
         })
     }).map_err(|error| error.to_string())?;
-    
+
     let cards: Result<Vec<_>, _> = rows.collect();
     cards.map_err(|error| error.to_string())
 }
@@ -514,6 +554,12 @@ fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
             y REAL NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS whiteboard_edges (
+            id TEXT PRIMARY KEY,
+            source TEXT NOT NULL,
+            target TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS flashcards (
             id TEXT PRIMARY KEY,
             item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
@@ -532,6 +578,44 @@ fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
         CREATE INDEX IF NOT EXISTS idx_flashcards_next ON flashcards(next_review);
         ",
     )
+}
+
+pub fn inject_custom_flashcards(conn: &mut Connection, cards_json: &Vec<serde_json::Value>) -> rusqlite::Result<usize> {
+    let tx = conn.transaction()?;
+    let mut count = 0;
+
+    for card in cards_json {
+        let front = card.get("front").and_then(|v| v.as_str()).unwrap_or("");
+        let back = card.get("back").and_then(|v| v.as_str()).unwrap_or("");
+        let tags = card.get("tags").and_then(|v| v.as_str()).unwrap_or("[]");
+
+        if front.is_empty() || back.is_empty() {
+            continue;
+        }
+
+        let item_id = Uuid::new_v4().to_string();
+        let card_id = format!("{}#0", item_id);
+        let now = now_millis();
+        let custom_title = front.chars().take(20).collect::<String>();
+
+        tx.execute(
+            "INSERT INTO items (id, type, customTitle, status, tags, createdAt, updatedAt)
+             VALUES (?1, 'custom_flashcard', ?2, 'pending', ?3, ?4, ?4)",
+            params![item_id, custom_title, tags, now],
+        )?;
+
+        tx.execute(
+            "INSERT INTO flashcards (
+                id, item_id, front, back, state, difficulty, stability, retrievability, reps, lapses, next_review, created_at
+             ) VALUES (?1, ?2, ?3, ?4, 0, 0.0, 0.0, 0.0, 0, 0, ?5, ?5)",
+            params![card_id, item_id, front, back, now],
+        )?;
+
+        count += 1;
+    }
+
+    tx.commit()?;
+    Ok(count)
 }
 
 pub fn query_schedules(conn: &Connection, start: i64, end: i64) -> rusqlite::Result<Vec<Schedule>> {
