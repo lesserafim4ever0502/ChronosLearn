@@ -35,6 +35,7 @@ export default function CardReviewSession() {
   } = useChronosStore();
   const [showAnswer, setShowAnswer] = useState(false);
   const [currentCardId, setCurrentCardId] = useState<string | null>(null);
+  const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [scanStatus, setScanStatus] = useState<string | null>(null);
   const [filter, setFilter] = useState<ReviewFilter>("due");
   const [ratingStats, setRatingStats] = useState<Record<number, number>>({ 1: 0, 2: 0, 3: 0, 4: 0 });
@@ -56,6 +57,16 @@ export default function CardReviewSession() {
       : filteredCards;
   }, [filteredCards, selectedReviewItemId]);
 
+  const filteredCardsByItem = useMemo(() => {
+    const groups = new Map<string, typeof filteredCards>();
+    filteredCards.forEach((card) => {
+      const cards = groups.get(card.item_id) ?? [];
+      cards.push(card);
+      groups.set(card.item_id, cards);
+    });
+    return groups;
+  }, [filteredCards]);
+
   const currentCard = useMemo(() => {
     if (!visibleCards.length) return null;
     return visibleCards.find((card) => card.id === currentCardId) ?? visibleCards[0];
@@ -66,10 +77,15 @@ export default function CardReviewSession() {
     () => (currentCard ? allFlashcards.filter((card) => card.item_id === currentCard.item_id) : []),
     [allFlashcards, currentCard],
   );
-  const todayReviewed = allFlashcards.filter((card) => isToday(card.last_review)).length;
+  const todayReviewed = useMemo(
+    () => allFlashcards.filter((card) => isToday(card.last_review)).length,
+    [allFlashcards],
+  );
   const dueCount = dueFlashcards.length;
-  const progressTotal = todayReviewed + dueCount;
-  const progress = progressTotal ? Math.round((todayReviewed / progressTotal) * 100) : 100;
+  const progress = useMemo(() => {
+    const progressTotal = todayReviewed + dueCount;
+    return progressTotal ? Math.round((todayReviewed / progressTotal) * 100) : 100;
+  }, [dueCount, todayReviewed]);
 
   useEffect(() => {
     if (!currentCard && visibleCards.length) {
@@ -129,8 +145,8 @@ export default function CardReviewSession() {
   }, [currentCard, dueIds, handleRate, showAnswer]);
 
   return (
-    <div className="grid h-full min-h-0 w-full grid-cols-1 bg-[#fbfaf7] text-[#23352d] lg:grid-cols-[320px_minmax(560px,1fr)_340px]">
-      <aside className="flex min-h-0 flex-col border-b border-[#d9d2c3] bg-[#f8f5ee]/60 p-4 lg:border-b-0 lg:border-r">
+    <div className="review-workspace grid h-full min-h-0 w-full grid-cols-1 bg-[#fbfaf7] text-[#23352d] lg:grid-cols-[280px_minmax(360px,1fr)_minmax(240px,320px)] xl:grid-cols-[320px_minmax(480px,1fr)_340px]">
+      <aside className="review-sidebar flex min-h-0 flex-col border-b border-[#d9d2c3] bg-[#f8f5ee]/60 p-4 lg:border-b-0 lg:border-r">
         <div className="mb-4 flex shrink-0 items-center justify-between">
           <div>
             <h2 className="text-base font-black">复习队列</h2>
@@ -160,62 +176,73 @@ export default function CardReviewSession() {
           ))}
         </div>
 
-        <div className="mb-3 shrink-0 space-y-1 overflow-y-auto pr-1">
+        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
           <button
             className={`flex w-full items-center justify-between rounded-md px-3 py-2.5 text-left text-sm font-bold ${selectedReviewItemId === null ? "bg-[#23352d] text-white" : "bg-white text-[#435047] hover:bg-[#f8f5ee]"}`}
-            onClick={() => setSelectedReviewItemId(null)}
+            onClick={() => {
+              setSelectedReviewItemId(null);
+              setExpandedItemId(null);
+              setShowAnswer(false);
+            }}
             type="button"
           >
             <span>全部笔记</span>
             <span>{allFlashcards.length}</span>
           </button>
           {items.map((item) => {
-            const itemDueCards = filteredCards.filter((card) => card.item_id === item.id).length;
+            const itemCards = filteredCardsByItem.get(item.id) ?? [];
+            const isExpanded = expandedItemId === item.id;
             return (
-              <div className="rounded-md bg-white" key={item.id}>
+              <div className="review-queue-row rounded-md border border-transparent bg-white transition-colors hover:border-[#2f6f73]/35 hover:bg-[#edf6f3]" key={item.id}>
                 <button
-                  className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2.5 text-left text-sm font-bold ${selectedReviewItemId === item.id ? "bg-[#23352d] text-white" : "text-[#435047] hover:bg-[#f8f5ee]"}`}
+                  className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2.5 text-left text-sm font-bold ${selectedReviewItemId === item.id ? "bg-[#23352d] text-white" : "text-[#435047]"}`}
                   onClick={() => {
-                    setSelectedReviewItemId(item.id);
+                    const nextExpanded = isExpanded ? null : item.id;
+                    setExpandedItemId(nextExpanded);
+                    setSelectedReviewItemId(nextExpanded);
+                    setCurrentCardId(nextExpanded ? itemCards[0]?.id ?? null : filteredCards[0]?.id ?? null);
+                    setShowAnswer(false);
                   }}
                   type="button"
                 >
                   <span className="min-w-0 truncate">{item.title ?? item.id}</span>
-                  <span className="shrink-0">{itemDueCards}/{item.card_count ?? 0}</span>
+                  <span className="shrink-0">{itemCards.length}/{item.card_count ?? 0}</span>
                 </button>
+                {isExpanded ? (
+                  <div className="space-y-1 border-l border-[#d9d2c3] py-1 pl-2">
+                    {itemCards.length === 0 ? (
+                      <div className="rounded-md border border-dashed border-[#cfc7b6] bg-white/70 p-3 text-center text-sm font-semibold text-[#8a938c]">
+                        当前筛选下没有卡片
+                      </div>
+                    ) : (
+                      itemCards.map((card, index) => (
+                        <button
+                          className={`review-card-button w-full rounded-md border px-2 py-2 text-left transition ${currentCard?.id === card.id ? "border-[#2f6f73] bg-[#edf6f3]" : "border-[#e5ded1] bg-white hover:border-[#cfc7b6]"}`}
+                          key={card.id}
+                          onClick={() => {
+                            setSelectedReviewItemId(item.id);
+                            setCurrentCardId(card.id);
+                            setShowAnswer(false);
+                          }}
+                          type="button"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-black text-[#8a938c]">
+                            <span>#{index + 1}</span>
+                            {dueIds.has(card.id) ? <span className="text-[#bc5f4d]">DUE</span> : <span>DONE</span>}
+                          </div>
+                          <p className="mt-1 line-clamp-2 text-sm font-bold leading-snug">{card.front}</p>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                ) : null}
               </div>
             );
           })}
         </div>
-
-        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
-          {visibleCards.length === 0 ? (
-            <div className="rounded-md border border-dashed border-[#cfc7b6] bg-white/70 p-3 text-center text-sm font-semibold text-[#8a938c]">
-              当前筛选下没有卡片
-            </div>
-          ) : (
-            visibleCards.map((card, index) => (
-              <button
-                className={`w-full rounded-md border px-2 py-2 text-left transition ${currentCard?.id === card.id ? "border-[#2f6f73] bg-[#edf6f3]" : "border-[#e5ded1] bg-white hover:border-[#cfc7b6]"}`}
-                key={card.id}
-                onClick={() => {
-                  setCurrentCardId(card.id);
-                  setShowAnswer(false);
-                }}
-                type="button"
-              >
-                <div className="flex items-center gap-2 text-xs font-black text-[#8a938c]">
-                  <span>#{index + 1}</span>
-                  {dueIds.has(card.id) ? <span className="text-[#bc5f4d]">DUE</span> : <span>DONE</span>}
-                </div>
-                <p className="mt-1 line-clamp-2 text-sm font-bold leading-snug">{card.front}</p>
-              </button>
-            ))
-          )}
-        </div>
       </aside>
 
-      <main className="flex min-h-0 flex-col p-5 lg:p-6">
+      <main className="review-main flex min-h-0 flex-col p-5 lg:p-6">
         <div className="mb-4 flex items-center justify-between border-b border-[#eee8dc] pb-3">
           <div className="flex items-center gap-2 text-base font-black">
             <Brain size={17} className="text-[#2f6f73]" />
@@ -286,7 +313,7 @@ export default function CardReviewSession() {
         )}
       </main>
 
-      <aside className="min-h-0 border-t border-[#d9d2c3] bg-[#fffdf9] p-4 lg:border-l lg:border-t-0">
+      <aside className="review-detail min-h-0 min-w-0 overflow-y-auto border-t border-[#d9d2c3] bg-[#fffdf9] p-4 lg:border-l lg:border-t-0">
         <div className="mb-4">
           <h2 className="flex items-center gap-2 text-base font-black">
             <BarChart3 size={16} className="text-[#2f6f73]" />
@@ -301,7 +328,7 @@ export default function CardReviewSession() {
           </div>
         </div>
 
-        <div className="mb-4 grid grid-cols-4 gap-2">
+        <div className="mb-4 grid grid-cols-2 gap-2 2xl:grid-cols-4">
           {ratingLabels.map((item) => (
             <div className="rounded-md border border-[#e5ded1] bg-white p-2 text-center" key={item.rating}>
               <p className="text-[10px] font-black text-[#8a938c]">{item.label}</p>
@@ -315,11 +342,11 @@ export default function CardReviewSession() {
             <BookOpen size={14} />
             当前笔记
           </h3>
-          <p className="line-clamp-2 text-base font-black">{currentItem?.title ?? "未选择卡片"}</p>
-          <p className="mt-2 text-sm font-semibold leading-relaxed text-[#647067]">
+          <p className="line-clamp-2 break-words text-base font-black">{currentItem?.title ?? "未选择卡片"}</p>
+          <p className="mt-2 break-words text-sm font-semibold leading-relaxed text-[#647067]">
             <InlineMarkdown text={currentItem?.preview_text} />
           </p>
-          <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] font-bold">
+          <div className="mt-3 grid grid-cols-1 gap-2 text-[11px] font-bold xl:grid-cols-2">
             <span className="rounded bg-[#f8f5ee] px-2 py-1">卡片 {currentItemCards.length}</span>
             <span className="rounded bg-[#f8f5ee] px-2 py-1">待复习 {currentItem?.due_count ?? 0}</span>
           </div>

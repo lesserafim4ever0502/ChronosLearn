@@ -58,6 +58,43 @@ button {
   height: 52px;
 }
 
+.workspace-root,
+.workspace-view {
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-view {
+  flex: 1 1 auto;
+  overflow: hidden;
+  contain: layout paint;
+}
+
+.workspace-view-review,
+.workspace-view-whiteboard {
+  transform: translate3d(0, 0, 0);
+}
+
+.review-workspace,
+.whiteboard-workspace {
+  contain: layout paint;
+}
+
+.review-sidebar,
+.review-main,
+.review-detail,
+.whiteboard-flow-shell,
+.whiteboard-detail-float {
+  contain: layout paint;
+}
+
+.review-queue-row,
+.review-card-button,
+.whiteboard-drilldown-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 80px;
+}
+
 .schedule-block {
   transform: translate3d(0, 0, 0);
   user-select: none;
@@ -71,6 +108,16 @@ button {
   border: 1px solid rgba(44, 61, 54, 0.18);
   box-shadow: none;
   font-size: 12px;
+  contain: layout paint;
+}
+
+.react-flow__edge-path {
+  vector-effect: non-scaling-stroke;
+}
+
+.whiteboard-node-card {
+  contain: layout paint;
+  transform: translate3d(0, 0, 0);
 }
 
 @keyframes timerGlow {

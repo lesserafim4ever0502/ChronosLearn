@@ -31,6 +31,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- EN: Changed calendar knowledge blocks to use hover previews with delayed intent, whole-block click expansion, and whole-block dragging without a visible drag-handle indicator.
+- ZH: 调整日历知识块交互：改为带延迟意图的 hover 预览、整块左键展开/收回、整块可拖拽，并移除可见拖动柄指示。
+- EN: Changed review workspace columns and detail cards to shrink responsively so the right context panel remains readable in narrow windows.
+- ZH: 调整复习工作台列宽与详情卡片响应式收缩逻辑，使窄窗口下右侧上下文栏仍能完整阅读。
 - EN: Increased the default desktop window to 1680x960, raised the minimum window size to 1500x820, centered first launch, and clamped restored window bounds so the full week calendar remains visible.
 - ZH: 将桌面端默认窗口提升到 1680x960、最小窗口提升到 1500x820，首次启动居中，并在恢复窗口记忆时限制到可见区域以保证整周日历完整可见。
 - EN: Changed the calendar task pool from local-only routine cards to persisted task cards with progress bars and quick complete actions.
@@ -94,6 +98,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- EN: Fixed resize sluggishness in review and whiteboard workspaces by debouncing Tauri window-state synchronization, isolating heavy panels with CSS containment, memoizing whiteboard nodes, and removing continuously animated graph edges.
+- ZH: 修复复习会话与概念白板窗口横向拉伸卡顿：对 Tauri 窗口状态同步做去抖、为重面板增加 CSS 隔离、对白板节点 memo 化，并移除持续动画图谱边。
+- EN: Fixed compact drawer drag-and-drop visibility by collapsing the drawer when a task or knowledge node starts dragging and removing the blurred backdrop from the drop target.
+- ZH: 修复窄窗口抽屉拖拽可见性：任务或知识节点开始拖拽时自动收起抽屉，并移除拖放目标上的模糊遮罩。
+- EN: Fixed notebook outline expansion by preventing drag wrappers from capturing clicks on the chevron expand button.
+- ZH: 修复知识块大纲展开失效问题：拖拽包装器不再截获展开箭头按钮点击。
+- EN: Fixed notebook detail previews in compact drawers by constraining the floating panel to the viewport and enabling wrapped, scrollable content.
+- ZH: 修复窄窗口抽屉内知识块详情预览显示不全的问题：浮窗限制在视口内，内容支持换行和滚动。
+- EN: Fixed zero-card notebook outline headings appearing as schedulable knowledge nodes by filtering outlines with no assigned flashcards from returned knowledge graph data.
+- ZH: 修复没有闪卡的大纲标题被显示为可排程知识节点的问题：返回知识图谱数据时过滤掉未关联闪卡的大纲。
+- EN: Fixed review queue notebook rows being expanded by default and made inactive row hover states visually distinct from the background.
+- ZH: 修复复习队列笔记块默认展开的问题，并增强未选中笔记块的 hover 状态，使其不再与背景混在一起。
+- EN: Fixed window-resize sluggishness by removing persistent top/left/width transitions from schedule blocks during layout reflow.
+- ZH: 修复窗口伸缩时日程卡片不跟手的问题：移除布局重排期间日程块常驻的 top/left/width 过渡动画。
+- EN: Removed the solid beige background indicator from the window maximize button when maximized, keeping transparent background consistent with minimize/close buttons.
+- ZH: 移除了窗口最大化时最大化控制按钮的静态背景指示器（`bg-[#eee8dc]`），使其与其他窗口控制按钮（最小化、关闭）保持一致的默认透明背景风格。
 - EN: Prevented hover preview tooltips from popping up when actively dragging cards or schedule blocks by setting the `is-dragging` class on `document.body` and applying CSS rules to override tooltip displays.
 - ZH: 修复了拖卡片时发生气泡预览的视觉噪声缺陷：在三种拖拽操作中均动态操作 `document.body` 的 `is-dragging` 类，配合 CSS 在拖拽时强制隐藏一切 `.animate-tooltip` 悬浮气泡。
 - EN: Fixed the drag-blocking issue of the mobile/small-screen side drawer where full-screen transparent backdrop buttons captured drop events and blocked element lookup. Set parent wrapper to `pointer-events-none` and deactivated backdrop buttons via CSS pointer events during dragging so `document.elementFromPoint` correctly resolves drop coordinates.

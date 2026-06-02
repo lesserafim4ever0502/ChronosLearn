@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import {
   Background,
   Controls,
@@ -25,6 +25,7 @@ const nodeTypes = {
 
 export default function WhiteboardCanvas() {
   const shouldPersistEdgesRef = useRef(false);
+  const selectedNodeIdRef = useRef<string | null>(null);
   const [rawData, setRawData] = useState<WhiteboardData | null>(null);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -34,6 +35,10 @@ export default function WhiteboardCanvas() {
   const [isLoadingCards, setIsLoadingCards] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { saveNodePositions, getFlashcardsByItem, saveWhiteboardEdges, setWhiteboardSelection } = useChronosStore();
+
+  useEffect(() => {
+    selectedNodeIdRef.current = selectedNodeId;
+  }, [selectedNodeId]);
 
   const selectedItem = useMemo(() => {
     if (!selectedNodeId?.startsWith("item-") || !rawData) return null;
@@ -52,7 +57,7 @@ export default function WhiteboardCanvas() {
     return rawData.schedules.find((schedule) => schedule.id === scheduleId) ?? null;
   }, [rawData, selectedNodeId]);
 
-  const loadWhiteboardData = async () => {
+  const loadWhiteboardData = useCallback(async () => {
     setIsRefreshing(true);
     try {
       const data = await listWhiteboardData();
@@ -60,21 +65,20 @@ export default function WhiteboardCanvas() {
       const { nextNodes, nextEdges } = buildLearningPlanGraph(data);
       setNodes(nextNodes);
       setEdges(nextEdges);
-      if (!selectedNodeId && nextNodes.length) {
+      if (!selectedNodeIdRef.current && nextNodes.length) {
         setSelectedNodeId(nextNodes[0].id);
         setWhiteboardSelection(nextNodes[0].id);
       }
     } finally {
       setIsRefreshing(false);
     }
-  };
+  }, [setEdges, setNodes, setWhiteboardSelection]);
 
   useEffect(() => {
     void loadWhiteboardData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loadWhiteboardData]);
 
-  const handleNodeDragStop = () => {
+  const handleNodeDragStop = useCallback(() => {
     const positions = nodes
       .filter((node) => node.id !== "empty-whiteboard")
       .map((node) => ({
@@ -83,9 +87,9 @@ export default function WhiteboardCanvas() {
         y: node.position.y,
       }));
     void saveNodePositions(positions);
-  };
+  }, [nodes, saveNodePositions]);
 
-  const onConnect = (connection: Connection) => {
+  const onConnect = useCallback((connection: Connection) => {
     shouldPersistEdgesRef.current = true;
     setEdges((currentEdges) => addEdge({
       ...connection,
@@ -93,14 +97,14 @@ export default function WhiteboardCanvas() {
       data: { persisted: true },
       style: { stroke: "#647067", strokeWidth: 2 },
     } as Edge, currentEdges));
-  };
+  }, [setEdges]);
 
-  const handleEdgesChange = (changes: EdgeChange[]) => {
+  const handleEdgesChange = useCallback((changes: EdgeChange[]) => {
     if (changes.some((change) => change.type !== "select")) {
       shouldPersistEdgesRef.current = true;
     }
     onEdgesChange(changes);
-  };
+  }, [onEdgesChange]);
 
   useEffect(() => {
     if (!shouldPersistEdgesRef.current) return;
@@ -115,7 +119,7 @@ export default function WhiteboardCanvas() {
     void saveWhiteboardEdges(customEdges);
   }, [edges, saveWhiteboardEdges]);
 
-  const openItemCards = async (item: WhiteboardItem) => {
+  const openItemCards = useCallback(async (item: WhiteboardItem) => {
     setDrilldownItem(item);
     setIsLoadingCards(true);
     try {
@@ -123,11 +127,23 @@ export default function WhiteboardCanvas() {
     } finally {
       setIsLoadingCards(false);
     }
-  };
+  }, [getFlashcardsByItem]);
+
+  const handleNodeClick = useCallback((_event: MouseEvent, node: Node) => {
+    setSelectedNodeId(node.id);
+    setWhiteboardSelection(node.id);
+  }, [setWhiteboardSelection]);
+
+  const handleNodeDoubleClick = useCallback((_event: MouseEvent, node: Node) => {
+    if (!rawData || !node.id.startsWith("item-")) return;
+    const itemId = node.id.replace("item-", "");
+    const item = rawData.items.find((candidate) => candidate.id === itemId);
+    if (item) void openItemCards(item);
+  }, [openItemCards, rawData]);
 
   return (
-    <div className="relative h-full min-h-0 w-full bg-[#fbfaf7]">
-      <div className="absolute inset-0">
+    <div className="whiteboard-workspace relative h-full min-h-0 w-full bg-[#fbfaf7]">
+      <div className="whiteboard-flow-shell absolute inset-0">
         <div className="absolute left-4 top-4 z-10 flex items-center gap-2 rounded-lg border border-[#d9d2c3] bg-[#fffdf9]/95 px-3 py-2 text-xs font-bold text-[#435047] shadow-sm backdrop-blur">
           <MousePointer2 size={14} className="text-[#2f6f73]" />
           单击查看详情 · 双击展开闪卡
@@ -149,19 +165,14 @@ export default function WhiteboardCanvas() {
           nodesDraggable
           onConnect={onConnect}
           onEdgesChange={handleEdgesChange}
-          onNodeClick={(_, node) => {
-            setSelectedNodeId(node.id);
-            setWhiteboardSelection(node.id);
-          }}
-          onNodeDoubleClick={(_, node) => {
-            if (!rawData || !node.id.startsWith("item-")) return;
-            const itemId = node.id.replace("item-", "");
-            const item = rawData.items.find((candidate) => candidate.id === itemId);
-            if (item) void openItemCards(item);
-          }}
+          onNodeClick={handleNodeClick}
+          onNodeDoubleClick={handleNodeDoubleClick}
           onNodeDragStop={handleNodeDragStop}
           onNodesChange={onNodesChange}
           onlyRenderVisibleElements
+          elevateEdgesOnSelect={false}
+          elevateNodesOnSelect={false}
+          fitViewOptions={{ duration: 0, padding: 0.16 }}
         >
           <Background color="#d9d2c3" gap={18} />
           <Controls />
@@ -170,7 +181,7 @@ export default function WhiteboardCanvas() {
 
       {(selectedItem || selectedSchedule) ? (
         <div className="pointer-events-none absolute right-5 top-5 z-20 w-[340px] max-w-[calc(100%-40px)]">
-          <div className="pointer-events-auto max-h-[calc(100vh-150px)] overflow-y-auto rounded-xl border border-[#d9d2c3] bg-[#fffdf9]/95 p-4 text-[#23352d] shadow-2xl backdrop-blur">
+          <div className="whiteboard-detail-float pointer-events-auto max-h-[calc(100vh-150px)] overflow-y-auto rounded-xl border border-[#d9d2c3] bg-[#fffdf9]/95 p-4 text-[#23352d] shadow-2xl backdrop-blur">
             <div className="mb-3 flex items-center justify-between gap-3">
               <h2 className="flex items-center gap-2 text-sm font-black">
                 <BookOpen size={16} className="text-[#2f6f73]" />
@@ -268,7 +279,7 @@ export default function WhiteboardCanvas() {
                 </div>
               ) : (
                 drilldownCards.map((card, index) => (
-                  <div className="rounded-lg border border-[#e5ded1] bg-[#fcfbf9] p-3" key={card.id}>
+                  <div className="whiteboard-drilldown-card rounded-lg border border-[#e5ded1] bg-[#fcfbf9] p-3" key={card.id}>
                     <div className="mb-2 flex items-center justify-between text-[10px] font-black text-[#8a938c]">
                       <span>闪卡 #{index + 1}</span>
                       <span>{card.reps} 次复习</span>
@@ -412,7 +423,6 @@ function buildLearningPlanGraph(data: WhiteboardData) {
         id: `system-item-${schedule.item_id}-schedule-${schedule.id}`,
         source: `item-${schedule.item_id}`,
         target: `schedule-${schedule.id}`,
-        animated: schedule.type === "srs_review",
         data: { persisted: false },
         style: { stroke: schedule.type === "srs_review" ? "#bc5f4d" : "#2f6f73", strokeWidth: 2, opacity: 0.72 },
       });
@@ -422,7 +432,6 @@ function buildLearningPlanGraph(data: WhiteboardData) {
         id: `system-outline-${schedule.knowledge_ref_id}-schedule-${schedule.id}`,
         source: `outline-${schedule.knowledge_ref_id}`,
         target: `schedule-${schedule.id}`,
-        animated: schedule.type === "srs_review",
         data: { persisted: false },
         style: { stroke: "#bc5f4d", strokeWidth: 2, opacity: 0.72 },
       });

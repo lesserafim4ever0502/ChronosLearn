@@ -606,6 +606,7 @@ pub fn list_whiteboard_data(state: State<'_, AppState>) -> Result<serde_json::Va
          LEFT JOIN flashcards f ON f.outline_id = o.id
          LEFT JOIN whiteboard_nodes n ON n.id = 'outline-' || o.id
          GROUP BY o.id, o.item_id, o.parent_id, o.level, o.title, o.preview_text, o.sort_order, n.x, n.y
+         HAVING COUNT(f.id) > 0
          ORDER BY o.item_id ASC, o.sort_order ASC"
     ).map_err(|error| error.to_string())?;
 

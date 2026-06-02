@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Handle, Position } from "@xyflow/react";
 import { StickyNote, CalendarClock } from "lucide-react";
 
@@ -10,9 +11,9 @@ interface WhiteboardNodeData {
   scheduleType?: string;
 }
 
-export function CustomNoteNode({ data }: { data: WhiteboardNodeData }) {
+export const CustomNoteNode = memo(function CustomNoteNode({ data }: { data: WhiteboardNodeData }) {
   return (
-    <div className="w-[220px] rounded-lg border border-[#d9d2c3] bg-[#fffdf9] p-3 text-[#23352d] shadow-sm transition-all hover:border-[#2f6f73]/40 hover:shadow-md">
+    <div className="whiteboard-node-card w-[220px] rounded-lg border border-[#d9d2c3] bg-[#fffdf9] p-3 text-[#23352d] shadow-sm transition-colors hover:border-[#2f6f73]/40">
       <div className="flex items-center gap-2 mb-2 border-b border-[#eee8dc] pb-2">
         <div className="grid size-6 place-items-center rounded bg-[#eee8dc]/50 text-[#647067]">
           <StickyNote size={14} />
@@ -30,15 +31,15 @@ export function CustomNoteNode({ data }: { data: WhiteboardNodeData }) {
       <Handle type="target" position={Position.Left} className="!w-2 !h-2 !bg-[#8a938c] !border-2 !border-white" />
     </div>
   );
-}
+});
 
-export function CustomScheduleNode({ data }: { data: WhiteboardNodeData }) {
+export const CustomScheduleNode = memo(function CustomScheduleNode({ data }: { data: WhiteboardNodeData }) {
   const isSrs = data.scheduleType === "srs_review";
   const title = data.label;
 
   return (
     <div
-      className={`w-[230px] rounded-lg border p-3 shadow-sm transition-all hover:shadow-md ${
+      className={`whiteboard-node-card w-[230px] rounded-lg border p-3 shadow-sm transition-colors ${
         isSrs
           ? "border-[#bc5f4d]/30 bg-[#fdf5f3] text-[#5c2a1e]"
           : "border-[#2f6f73]/30 bg-[#f3f8f6] text-[#1f3730]"
@@ -67,4 +68,4 @@ export function CustomScheduleNode({ data }: { data: WhiteboardNodeData }) {
       <Handle type="source" position={Position.Right} className={`!w-2 !h-2 !border-2 !border-white ${isSrs ? "!bg-[#bc5f4d]" : "!bg-[#2f6f73]"}`} />
     </div>
   );
-}
+});

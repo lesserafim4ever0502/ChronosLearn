@@ -1,10 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   AlarmClock,
   CalendarDays,
   Check,
-  GripVertical,
   PanelLeftOpen,
   Plus,
   BookOpen,
@@ -306,6 +305,9 @@ export default function CalendarGrid({
 
   const [editingSchedule, setEditingSchedule] = useState<Schedule | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const closeMobilePoolDuringDrag = useCallback(() => {
+    setIsPoolOpen(false);
+  }, []);
 
   useEffect(() => {
     void loadSchedulesBetween(visibleStartTime, visibleEndTime);
@@ -391,39 +393,6 @@ export default function CalendarGrid({
   }, [mode, visibleDates]);
 
 
-
-  // 2. 初始挂载或日期变更后，进行小延时校准（防范首次渲染时 clientWidth 或 offsetLeft 尚未计算完成的偏差）
-  useEffect(() => {
-    const body = scrollRef.current;
-    if (!body) return;
-
-    const datesKey = visibleDates.map((d) => d.getTime()).join(",");
-    const isNewGrid = globalScrollMemory.mode !== mode || globalScrollMemory.datesKey !== datesKey;
-
-    if (isNewGrid && mode === "week") {
-      // 通过 resize observer 和 layoutEffect 已经完成初步定位，如果还要实时校准，不能用延时导致回跳闪动
-      const handleResize = () => {
-        const todayEl = body.querySelector('[data-today-header-column="true"]');
-        if (todayEl && (todayEl as HTMLElement).offsetLeft !== 0) {
-          const colLeft = (todayEl as HTMLElement).offsetLeft;
-          const colWidth = (todayEl as HTMLElement).offsetWidth;
-          const containerWidth = body.clientWidth;
-          if (body.scrollWidth > containerWidth) {
-            const targetScrollLeft = colLeft - (containerWidth - colWidth) / 2;
-            body.scrollLeft = Math.max(0, targetScrollLeft);
-            if (topScrollRef.current) {
-              topScrollRef.current.scrollLeft = Math.max(0, targetScrollLeft);
-            }
-          }
-        }
-      };
-
-      window.addEventListener("resize", handleResize);
-      return () => {
-        window.removeEventListener("resize", handleResize);
-      };
-    }
-  }, [mode, visibleDates]);
 
   // 双向滚动条物理总宽度动态精确对齐，彻底排除 fr 弹性分栏产生的缩放阻尼偏差
   useEffect(() => {
@@ -768,6 +737,12 @@ export default function CalendarGrid({
           display: none !important;
         }
         body.is-dragging .mobile-drawer-backdrop {
+          background: transparent !important;
+          backdrop-filter: none !important;
+          opacity: 0 !important;
+          pointer-events: none !important;
+        }
+        body.is-dragging .mobile-drawer-panel {
           pointer-events: none !important;
         }
       `}} />
@@ -813,6 +788,7 @@ export default function CalendarGrid({
             onConfirmDeleteTask={confirmDeleteTask}
             onCompleteTask={(id) => void completeTask(id)}
             onOpenRoutineEditor={handleOpenRoutineEditor}
+            onDragStart={closeMobilePoolDuringDrag}
           />
         ) : (
           <div className="flex-1 overflow-y-auto min-h-0 pr-1.5">
@@ -823,6 +799,7 @@ export default function CalendarGrid({
                 onDropToCalendar={createSchedule}
                 getFlashcardsByItem={getFlashcardsByItem}
                 updateDropPreview={updateDropPreview}
+                onDragStart={closeMobilePoolDuringDrag}
               />
             ) : (
               <ArchivePool
@@ -905,7 +882,7 @@ export default function CalendarGrid({
                 const isToday = startOfDay(date).getTime() === today.getTime();
                 return (
                   <div
-                    className={`border-r border-[#d9d2c3] px-3 py-3 last:border-r-0 transition-all ${
+                    className={`border-r border-[#d9d2c3] px-3 py-3 last:border-r-0 ${
                       isToday ? "bg-[#23352d]/5 border-b-2 border-b-[#23352d]" : ""
                     }`}
                     key={date.toISOString()}
@@ -995,7 +972,7 @@ export default function CalendarGrid({
                 const isToday = startOfDay(date).getTime() === today.getTime();
                 return (
                   <div
-                    className={`relative border-r border-[#e5ded1] last:border-r-0 transition-all ${
+                    className={`relative border-r border-[#e5ded1] last:border-r-0 ${
                       isToday ? "bg-[#23352d]/[0.02]" : ""
                     }`}
                     key={date.toISOString()}
@@ -1065,7 +1042,7 @@ export default function CalendarGrid({
                           className="sticky z-20 flex justify-center items-center pointer-events-auto"
                           style={{
                             top: "50%",
-                            left: `${colLeft}%`,
+                            marginLeft: `${colLeft}%`,
                             width: `${colWidth}%`,
                             height: 0,
                           }}
@@ -1156,7 +1133,7 @@ export default function CalendarGrid({
             onClick={() => setIsPoolOpen(false)}
             type="button"
           />
-          <aside className="pointer-events-auto relative w-80 h-full border-r border-[#d9d2c3] bg-[#fbfaf7] p-4 shadow-2xl flex flex-col min-h-0 overflow-hidden animate-slideInLeft">
+          <aside className="mobile-drawer-panel pointer-events-auto relative w-80 h-full border-r border-[#d9d2c3] bg-[#fbfaf7] p-4 shadow-2xl flex flex-col min-h-0 overflow-hidden animate-slideInLeft">
             <div className="flex rounded-lg border border-[#cfc7b6]/70 bg-[#fffdf9] p-1 gap-1 mb-4 shrink-0 shadow-sm">
               <button
                 className={`flex-1 text-center py-2 text-xs font-bold rounded-md transition-all duration-200 ${
@@ -1200,6 +1177,7 @@ export default function CalendarGrid({
                 onConfirmDeleteTask={confirmDeleteTask}
                 onCompleteTask={(id) => void completeTask(id)}
                 onOpenRoutineEditor={handleOpenRoutineEditor}
+                onDragStart={closeMobilePoolDuringDrag}
               />
             ) : (
               <div className="flex-1 overflow-y-auto min-h-0 pr-1.5">
@@ -1213,6 +1191,7 @@ export default function CalendarGrid({
                     }}
                     getFlashcardsByItem={getFlashcardsByItem}
                     updateDropPreview={updateDropPreview}
+                    onDragStart={closeMobilePoolDuringDrag}
                   />
                 ) : (
                   <ArchivePool
@@ -1359,6 +1338,7 @@ function TaskPool({
   onConfirmDeleteTask,
   onCompleteTask,
   onOpenRoutineEditor,
+  onDragStart,
 }: {
   items: Array<RoutineItem & { itemId?: string | null }>;
   onAddTask: (title: string) => void;
@@ -1379,6 +1359,7 @@ function TaskPool({
   onConfirmDeleteTask: (id: string, title: string) => void;
   onCompleteTask: (id: string) => void;
   onOpenRoutineEditor?: (item: RoutineItem & { itemId?: string | null }, rect?: DOMRect) => void;
+  onDragStart?: () => void;
 }) {
   const [newTitle, setNewTitle] = useState("");
   const domMapRef = useRef<Map<string, HTMLElement>>(new Map());
@@ -1490,6 +1471,7 @@ function TaskPool({
             onConfirmDelete={onConfirmDeleteTask}
             onCompleteTask={onCompleteTask}
             onOpenRoutineEditor={onOpenRoutineEditor}
+            onDragStart={onDragStart}
           />
         ))}
       </div>
@@ -1556,6 +1538,7 @@ function KnowledgePool({
   onDropToCalendar,
   getFlashcardsByItem,
   updateDropPreview,
+  onDragStart,
 }: {
   items: KnowledgeItem[];
   outlines: KnowledgeOutlineNode[];
@@ -1570,15 +1553,17 @@ function KnowledgePool({
   ) => Promise<void>;
   getFlashcardsByItem: (itemId: string) => Promise<Flashcard[]>;
   updateDropPreview: (slot: DropSlot | null) => void;
+  onDragStart?: () => void;
 }) {
   const safeItems = items || [];
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
   const [itemFlashcards, setItemFlashcards] = useState<Record<string, Flashcard[]>>({});
   const [loadingMap, setLoadingMap] = useState<Record<string, boolean>>({});
   const [selectedItem, setSelectedItem] = useState<KnowledgeItem | null>(null);
+  const hoverPreviewTimerRef = useRef<number | null>(null);
   const outlinesByItem = useMemo(() => {
     const grouped = new Map<string, KnowledgeOutlineNode[]>();
-    outlines.forEach((outline) => {
+    outlines.filter((outline) => (outline.card_count ?? 0) > 0).forEach((outline) => {
       const next = grouped.get(outline.item_id) ?? [];
       next.push(outline);
       grouped.set(outline.item_id, next);
@@ -1609,6 +1594,26 @@ function KnowledgePool({
     }
   };
 
+  const scheduleHoverPreview = (item: KnowledgeItem) => {
+    if (hoverPreviewTimerRef.current) {
+      window.clearTimeout(hoverPreviewTimerRef.current);
+    }
+    hoverPreviewTimerRef.current = window.setTimeout(() => {
+      setSelectedItem(item);
+    }, 520);
+  };
+
+  const cancelHoverPreview = () => {
+    if (hoverPreviewTimerRef.current) {
+      window.clearTimeout(hoverPreviewTimerRef.current);
+      hoverPreviewTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => cancelHoverPreview();
+  }, []);
+
   return (
     <div className="min-h-0 space-y-2">
       <h2 className="mb-1 text-[11px] font-bold text-[#647067] uppercase tracking-wider flex items-center gap-1">
@@ -1632,12 +1637,13 @@ function KnowledgePool({
             return (
               <div
                 key={item.id}
-                className="group relative rounded-lg border border-[#e5ded1] bg-white p-2 transition hover:border-[#cfc7b6] hover:shadow-sm"
+                className="group relative rounded-lg border border-[#e5ded1] bg-white transition hover:border-[#2f6f73]/40 hover:bg-[#f3f8f6] hover:shadow-sm"
                 onMouseEnter={() => {
                   void ensureItemCards(item.id);
+                  scheduleHoverPreview(item);
                 }}
+                onMouseLeave={cancelHoverPreview}
               >
-                {/* 大纲整行支持拖拽 */}
                 <WholeRowDraggableWrapper
                   title={item.title || "未命名笔记本"}
                   type="normal"
@@ -1646,47 +1652,56 @@ function KnowledgePool({
                   knowledgeRefId={item.id}
                   onDropToCalendar={onDropToCalendar}
                   updateDropPreview={updateDropPreview}
+                  onDragStart={onDragStart}
                 >
-                  <div className="grid w-full grid-cols-[28px_minmax(0,1fr)_auto_22px] items-center gap-2 group/row">
-                    <button
-                      className="grid size-7 place-items-center rounded-md text-[#647067] hover:bg-[#f8f5ee] pointer-events-auto"
-                      onClick={(e) => {
-                        e.stopPropagation(); // 阻止拖拽冒泡
+                  <div
+                    className="w-full rounded-lg p-2"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => void toggleExpand(item.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
                         void toggleExpand(item.id);
-                      }}
-                      type="button"
-                    >
-                      {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                    </button>
-                    <button
-                      className="flex min-w-0 items-center gap-1.5 text-left pointer-events-auto"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedItem(item);
-                      }}
-                      type="button"
-                    >
-                      <BookOpen size={14} className="text-[#2f6f73]" />
-                      <span className="text-sm font-bold truncate text-[#23352d]">
-                        {item.title || "未命名笔记本"}
-                      </span>
-                    </button>
-                    <div className="hidden items-center gap-1 text-[10px] font-black text-[#647067] opacity-0 transition-opacity group-hover:flex group-hover:opacity-100">
-                      <span className="rounded bg-[#f8f5ee] px-1.5 py-1">卡 {item.card_count ?? cards.length}</span>
-                      <span className="rounded bg-[#fffaf5] px-1.5 py-1 text-[#bc5f4d]">待 {item.due_count ?? 0}</span>
+                      }
+                    }}
+                  >
+                    <div className="grid w-full grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2 group/row">
+                      <button
+                        className="grid size-7 place-items-center rounded-md text-[#647067] hover:bg-[#e4eee9] pointer-events-auto"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void toggleExpand(item.id);
+                        }}
+                        type="button"
+                        aria-label={isExpanded ? "收起大纲" : "展开大纲"}
+                      >
+                        {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                      </button>
+                      <div
+                        className="flex min-w-0 items-center gap-1.5 text-left"
+                      >
+                        <BookOpen size={14} className="text-[#2f6f73]" />
+                        <span className="text-sm font-bold truncate text-[#23352d]">
+                          {item.title || "未命名笔记本"}
+                        </span>
+                      </div>
+                      <div className="hidden items-center gap-1 text-[10px] font-black text-[#647067] opacity-0 transition-opacity group-hover:flex group-hover:opacity-100">
+                        <span className="rounded bg-white px-1.5 py-1 shadow-sm">卡 {item.card_count ?? cards.length}</span>
+                        <span className="rounded bg-[#fffaf5] px-1.5 py-1 text-[#bc5f4d] shadow-sm">待 {item.due_count ?? 0}</span>
+                      </div>
                     </div>
-                    <GripVertical size={15} className="text-[#8a938c]/40 group-hover/row:text-[#8a938c] transition-colors shrink-0" />
+
+                    <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] font-black text-[#647067]">
+                      <span className="rounded bg-[#f8f5ee] px-2 py-1.5">大纲 {itemOutlines.length}</span>
+                      <span className="rounded bg-[#fffaf5] px-2 py-1.5 text-[#bc5f4d]">待复习 {item.due_count ?? 0}</span>
+                    </div>
                   </div>
                 </WholeRowDraggableWrapper>
 
-                <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] font-black text-[#647067]">
-                  <span className="rounded bg-[#f8f5ee] px-2 py-1.5">大纲 {itemOutlines.length}</span>
-                  <span className="rounded bg-[#fffaf5] px-2 py-1.5 text-[#bc5f4d]">待复习 {item.due_count ?? 0}</span>
-                </div>
-
                 {/* 内部树下大纲，整行均可拖动 */}
                 {isExpanded && !isLoading && (
-                  <div className="mt-2 max-h-[48vh] space-y-1.5 overflow-y-auto border-l border-dashed border-[#d9d2c3] pl-3 pr-1 animate-fadeIn" style={{ scrollbarGutter: "stable" }}>
+                  <div className="mx-2 mb-2 max-h-[48vh] space-y-1.5 overflow-y-auto border-l border-dashed border-[#d9d2c3] pl-3 pr-1 animate-fadeIn" style={{ scrollbarGutter: "stable" }}>
                     {itemOutlines.length === 0 ? (
                       <div className="text-xs text-[#8a938c] py-1 pl-1">
                         暂无可用大纲，拖入整本笔记即可
@@ -1702,8 +1717,9 @@ function KnowledgePool({
                           knowledgeRefId={outline.id}
                           onDropToCalendar={onDropToCalendar}
                           updateDropPreview={updateDropPreview}
+                          onDragStart={onDragStart}
                         >
-                          <div className="flex items-center justify-between w-full bg-[#fffaf5] border border-[#f5ebe1] rounded p-1.5 group/card cursor-grab active:cursor-grabbing hover:border-[#bc5f4d]/30 transition-all">
+                          <div className="flex items-center justify-between w-full bg-[#fffaf5] border border-[#f5ebe1] rounded p-1.5 group/card cursor-grab active:cursor-grabbing hover:border-[#bc5f4d]/30">
                             <div className="min-w-0 flex-1">
                               <p className="text-[11px] font-bold truncate text-[#bc5f4d]">
                                 <span className="flex items-center gap-1.5">
@@ -1712,7 +1728,6 @@ function KnowledgePool({
                               </p>
                               <p className="mt-0.5 text-[10px] font-semibold text-[#8a938c]">卡片 {outline.card_count ?? 0}</p>
                             </div>
-                            <GripVertical size={12} className="text-[#8a938c]/30 group-hover/card:text-[#8a938c] transition-colors shrink-0" />
                           </div>
                         </WholeRowDraggableWrapper>
                       ))
@@ -1727,17 +1742,18 @@ function KnowledgePool({
       {selectedItem ? (
         <div className="fixed inset-0 z-[95] bg-[#101410]/20 backdrop-blur-xs" onClick={() => setSelectedItem(null)}>
           <div
-            className="absolute left-4 top-24 w-[360px] rounded-xl border border-[#d9d2c3] bg-white p-4 text-[#23352d] shadow-2xl"
+            className="absolute left-4 right-4 top-24 max-h-[calc(100vh-8rem)] max-w-[360px] overflow-y-auto rounded-xl border border-[#d9d2c3] bg-white p-4 text-[#23352d] shadow-2xl"
             onClick={(event) => event.stopPropagation()}
+            onMouseEnter={cancelHoverPreview}
           >
             <button className="absolute right-3 top-3 text-[#8a938c] hover:text-[#435047]" onClick={() => setSelectedItem(null)} type="button">
               <X size={16} />
             </button>
-            <h3 className="pr-6 text-base font-black">{selectedItem.title || "未命名笔记本"}</h3>
-            <p className="mt-2 text-sm font-semibold leading-relaxed text-[#647067]">
+            <h3 className="break-words pr-6 text-base font-black">{selectedItem.title || "未命名笔记本"}</h3>
+            <p className="mt-2 break-words text-sm font-semibold leading-relaxed text-[#647067]">
               <InlineMarkdown text={selectedItem.preview_text} fallback="暂无摘要" />
             </p>
-            <div className="mt-3 grid grid-cols-3 gap-2 text-xs font-bold">
+            <div className="mt-3 grid grid-cols-1 gap-2 text-xs font-bold min-[380px]:grid-cols-3">
               <span className="rounded bg-[#f8f5ee] px-2 py-2">大纲 {outlinesByItem.get(selectedItem.id)?.length ?? 0}</span>
               <span className="rounded bg-[#f8f5ee] px-2 py-2">卡片 {selectedItem.card_count ?? 0}</span>
               <span className="rounded bg-[#fffaf5] px-2 py-2 text-[#bc5f4d]">待复习 {selectedItem.due_count ?? 0}</span>
@@ -1758,6 +1774,7 @@ function WholeRowDraggableWrapper({
   knowledgeRefId,
   onDropToCalendar,
   updateDropPreview,
+  onDragStart,
   children,
 }: {
   title: string;
@@ -1775,6 +1792,7 @@ function WholeRowDraggableWrapper({
     knowledgeRefId?: string,
   ) => Promise<void>;
   updateDropPreview: (slot: DropSlot | null) => void;
+  onDragStart?: () => void;
   children: ReactNode;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -1782,7 +1800,7 @@ function WholeRowDraggableWrapper({
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     // 允许内部的 button 本身正常响应点击（例如点击展开图标）
     const target = event.target as HTMLElement;
-    if (target.closest("button") && !target.closest("svg")) {
+    if (target.closest("button")) {
       return;
     }
 
@@ -1841,6 +1859,7 @@ function WholeRowDraggableWrapper({
           `padding: 8px`,
         ].join(';');
         document.body.appendChild(ghost);
+        onDragStart?.();
 
         element.style.opacity = "0.35";
         element.style.pointerEvents = "none";
@@ -1905,6 +1924,7 @@ function PoolCard({
   onCompleteTask,
   innerRef,
   onOpenRoutineEditor,
+  onDragStart,
 }: {
   item: RoutineItem & { itemId?: string | null };
   onDropToCalendar: (
@@ -1923,6 +1943,7 @@ function PoolCard({
   onCompleteTask?: (id: string) => void;
   innerRef?: (el: HTMLDivElement | null) => void;
   onOpenRoutineEditor?: (item: RoutineItem & { itemId?: string | null }, rect?: DOMRect) => void;
+  onDragStart?: () => void;
 }) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -1996,6 +2017,7 @@ function PoolCard({
         document.body.classList.add("is-dragging");
         // 创建幽灵克隆节点，完美对齐日程卡片的外观进行高保真 HSL 渲染
         ghost = element.cloneNode(true) as HTMLElement;
+        ghost.querySelectorAll("[data-drag-ghost-hidden]").forEach((node) => node.remove());
         const rect = element.getBoundingClientRect();
 
         ghost.style.cssText = [
@@ -2015,6 +2037,7 @@ function PoolCard({
           `border-radius: 6px`,
         ].join(';');
         document.body.appendChild(ghost);
+        onDragStart?.();
 
         element.style.opacity = "0.35";
         element.style.pointerEvents = "none";
@@ -2127,14 +2150,14 @@ function PoolCard({
           <Check size={14} strokeWidth={3} />
         </button>
       </div>
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-2 flex items-center gap-2" data-drag-ghost-hidden="true">
         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/80">
           <div className="h-full rounded-full bg-[#2f6f73]" style={{ width: `${item.progress ?? 0}%` }} />
         </div>
         <span className="text-[10px] font-black text-[#647067]">{item.progress ?? 0}%</span>
       </div>
       {item.totalSubtasks ? (
-        <p className="mt-1 text-[10px] font-semibold text-[#647067]">
+        <p className="mt-1 text-[10px] font-semibold text-[#647067]" data-drag-ghost-hidden="true">
           子任务 {item.completedSubtasks ?? 0}/{item.totalSubtasks}
         </p>
       ) : null}
@@ -2289,6 +2312,7 @@ function ScheduleBlock({
         document.body.classList.add("is-dragging");
         // 创建幽灵克隆节点挂到 body，避免 overflow:hidden 裁剪产生鬼影
         ghost = element.cloneNode(true) as HTMLElement;
+        ghost.querySelectorAll("[data-drag-ghost-hidden]").forEach((node) => node.remove());
         const rect = element.getBoundingClientRect();
         ghost.style.cssText = [
           `position:fixed`,
@@ -2430,7 +2454,6 @@ function ScheduleBlock({
         top: position.top,
         width: `${position.width}%`,
         zIndex: isHovered ? 50 : undefined,
-        transition: "top 0.32s cubic-bezier(0.16, 1, 0.3, 1), left 0.32s cubic-bezier(0.16, 1, 0.3, 1), width 0.32s cubic-bezier(0.16, 1, 0.3, 1)",
       }}
       type="button"
     >
