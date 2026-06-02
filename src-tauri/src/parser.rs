@@ -9,6 +9,7 @@ const EXCLUDED_SAMPLE_NOTEBOOK_FILES: &[&str] = &["computer_network.md"];
 pub struct ParsedFlashcard {
     pub id: String,
     pub item_id: String,
+    pub outline_id: Option<String>,
     pub front: String,
     pub back: String,
     pub state: i32,
@@ -29,7 +30,19 @@ pub struct ParsedNotebook {
     pub file_path: String,
     pub preview_text: String,
     pub updated_at: i64,
+    pub outline: Vec<ParsedOutlineNode>,
     pub cards: Vec<ParsedFlashcard>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ParsedOutlineNode {
+    pub id: String,
+    pub item_id: String,
+    pub parent_id: Option<String>,
+    pub level: i32,
+    pub title: String,
+    pub preview_text: String,
+    pub sort_order: i32,
 }
 
 #[tauri::command]
@@ -70,6 +83,7 @@ pub fn scan_markdown_notebooks_from_dir(root_dir: &str) -> Result<Vec<ParsedNote
             file_path: file.to_string_lossy().to_string(),
             preview_text: extract_preview_text(&content),
             updated_at,
+            outline: parse_markdown_outline_from_str(&item_id, &content),
             cards: parse_markdown_cards_from_str(&item_id, &content),
         });
     }
@@ -101,14 +115,26 @@ fn resolve_scan_root(root_dir: &str) -> Result<PathBuf, String> {
 pub fn parse_markdown_cards_from_str(item_id: &str, content: &str) -> Vec<ParsedFlashcard> {
     let mut cards = Vec::new();
     let cloze_regex = Regex::new(r"==([^=\n]+)==").unwrap();
+    let heading_regex = Regex::new(r"^(#{1,6})\s+(.+)$").unwrap();
     let now = chrono::Local::now().timestamp_millis();
+    let mut current_outline_id: Option<String> = None;
+    let mut outline_index = 0;
 
     for line in content.lines() {
+        if let Some(capture) = heading_regex.captures(line.trim()) {
+            let title = capture.get(2).map(|value| value.as_str()).unwrap_or("").trim();
+            if !title.is_empty() {
+                current_outline_id = Some(outline_id(item_id, outline_index));
+                outline_index += 1;
+            }
+            continue;
+        }
+
         if let Some((front, back)) = line.split_once("::") {
             let front = front.trim();
             let back = back.trim();
             if !front.is_empty() && !back.is_empty() {
-                cards.push(new_card(item_id, cards.len(), front, back, now));
+                cards.push(new_card(item_id, current_outline_id.clone(), cards.len(), front, back, now));
             }
         }
 
@@ -121,6 +147,7 @@ pub fn parse_markdown_cards_from_str(item_id: &str, content: &str) -> Vec<Parsed
             let front = plain.replacen(answer, "[...]", 1);
             cards.push(new_card(
                 item_id,
+                current_outline_id.clone(),
                 cards.len(),
                 front.trim(),
                 answer.trim(),
@@ -130,6 +157,44 @@ pub fn parse_markdown_cards_from_str(item_id: &str, content: &str) -> Vec<Parsed
     }
 
     cards
+}
+
+pub fn parse_markdown_outline_from_str(item_id: &str, content: &str) -> Vec<ParsedOutlineNode> {
+    let heading_regex = Regex::new(r"^(#{1,6})\s+(.+)$").unwrap();
+    let lines: Vec<&str> = content.lines().collect();
+    let mut nodes = Vec::new();
+    let mut stack: Vec<(i32, String)> = Vec::new();
+
+    for (line_index, line) in lines.iter().enumerate() {
+        let trimmed = line.trim();
+        let Some(capture) = heading_regex.captures(trimmed) else {
+            continue;
+        };
+        let level = capture.get(1).map(|value| value.as_str().len()).unwrap_or(1) as i32;
+        let title = capture.get(2).map(|value| value.as_str()).unwrap_or("").trim();
+        if title.is_empty() {
+            continue;
+        }
+
+        while stack.last().map(|(stack_level, _)| *stack_level >= level).unwrap_or(false) {
+            stack.pop();
+        }
+        let parent_id = stack.last().map(|(_, id)| id.clone());
+        let id = outline_id(item_id, nodes.len());
+        let preview_text = extract_outline_preview(&lines, line_index + 1);
+        nodes.push(ParsedOutlineNode {
+            id: id.clone(),
+            item_id: item_id.to_string(),
+            parent_id,
+            level,
+            title: title.to_string(),
+            preview_text,
+            sort_order: nodes.len() as i32,
+        });
+        stack.push((level, id));
+    }
+
+    nodes
 }
 
 fn collect_markdown_files(path: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
@@ -167,8 +232,31 @@ fn extract_preview_text(content: &str) -> String {
         .collect()
 }
 
+fn extract_outline_preview(lines: &[&str], start_index: usize) -> String {
+    let mut preview = Vec::new();
+    for line in lines.iter().skip(start_index) {
+        let trimmed = line.trim();
+        if trimmed.starts_with('#') {
+            break;
+        }
+        if trimmed.is_empty() {
+            continue;
+        }
+        preview.push(trimmed.replace("::", " ").replace("==", ""));
+        if preview.join(" ").chars().count() >= 120 {
+            break;
+        }
+    }
+    preview.join(" ").chars().take(160).collect()
+}
+
+fn outline_id(item_id: &str, index: usize) -> String {
+    format!("{item_id}::outline::{index}")
+}
+
 fn new_card(
     item_id: &str,
+    outline_id: Option<String>,
     index: usize,
     front: &str,
     back: &str,
@@ -177,6 +265,7 @@ fn new_card(
     ParsedFlashcard {
         id: format!("{item_id}#{index}"),
         item_id: item_id.to_string(),
+        outline_id,
         front: front.to_string(),
         back: back.to_string(),
         state: 0,
@@ -222,6 +311,20 @@ mod tests {
     fn ignores_plain_markdown() {
         let cards = parse_markdown_cards_from_str("item", "# Heading\nNo cards here.");
         assert!(cards.is_empty());
+    }
+
+    #[test]
+    fn parses_outline_and_assigns_cards_to_nearest_heading() {
+        let content = "# 函数基础\nPython 中定义函数使用哪个关键字? :: def\n## 参数\n`*args` 是什么? :: 可变位置参数";
+        let outline = parse_markdown_outline_from_str("python", content);
+        let cards = parse_markdown_cards_from_str("python", content);
+
+        assert_eq!(outline.len(), 2);
+        assert_eq!(outline[0].title, "函数基础");
+        assert_eq!(outline[1].parent_id, Some(outline[0].id.clone()));
+        assert_eq!(cards.len(), 2);
+        assert_eq!(cards[0].outline_id, Some(outline[0].id.clone()));
+        assert_eq!(cards[1].outline_id, Some(outline[1].id.clone()));
     }
 
     #[test]

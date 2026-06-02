@@ -18,6 +18,13 @@ import {
   listFlashcardsByItem,
   saveWhiteboardEdges as invokeSaveWhiteboardEdges,
   SyncSummary,
+  Task,
+  TaskInput,
+  NotebookOutlineNode,
+  listTasks,
+  upsertTask,
+  completeTask as invokeCompleteTask,
+  deleteTask as invokeDeleteTask,
 } from "../utils/tauriBridge";
 
 interface ReviewPool {
@@ -29,6 +36,8 @@ interface ChronosState {
   schedules: Schedule[];
   dueFlashcards: Flashcard[];
   allFlashcards: Flashcard[];
+  tasks: Task[];
+  outlines: NotebookOutlineNode[];
   items: Array<{
     id: string;
     title: string | null;
@@ -47,6 +56,10 @@ interface ChronosState {
   loadTodaySchedules: () => Promise<void>;
   loadSchedulesBetween: (startTime: number, endTime: number) => Promise<void>;
   saveSchedule: (input: ScheduleInput) => Promise<Schedule>;
+  loadTasks: () => Promise<void>;
+  saveTask: (input: TaskInput) => Promise<Task>;
+  completeTask: (id: string) => Promise<void>;
+  removeTask: (id: string) => Promise<void>;
   syncFlashcards: (rootDir: string) => Promise<SyncSummary>;
   loadDueFlashcards: () => Promise<void>;
   loadAllFlashcards: () => Promise<void>;
@@ -67,6 +80,8 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
   schedules: [],
   dueFlashcards: [],
   allFlashcards: [],
+  tasks: [],
+  outlines: [],
   items: [],
   reviewPool: {
     dueCount: 0,
@@ -80,6 +95,7 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
   async initDatabase(dbDir) {
     await invokeInitDatabase(dbDir);
     await get().loadItems();
+    await get().loadTasks();
   },
 
   async loadTodaySchedules() {
@@ -123,6 +139,31 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
     return saved;
   },
 
+  async loadTasks() {
+    try {
+      const tasks = await listTasks();
+      set({ tasks });
+    } catch (e) {
+      console.error("failed to load tasks:", e);
+    }
+  },
+
+  async saveTask(input) {
+    const saved = await upsertTask(input);
+    await get().loadTasks();
+    return saved;
+  },
+
+  async completeTask(id) {
+    const tasks = await invokeCompleteTask(id);
+    set({ tasks });
+  },
+
+  async removeTask(id) {
+    const tasks = await invokeDeleteTask(id);
+    set({ tasks });
+  },
+
   async syncFlashcards(rootDir) {
     set({ isLoading: true });
     try {
@@ -131,6 +172,7 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
       await get().loadDueFlashcards();
       await get().loadAllFlashcards();
       await get().loadItems();
+      await get().loadTasks();
       return count;
     } finally {
       set({ isLoading: false });
@@ -217,7 +259,7 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
         card_count: it.card_count,
         due_count: it.due_count,
       }));
-      set({ items: mapped });
+      set({ items: mapped, outlines: data.outlines, tasks: data.tasks });
     } catch (e) {
       console.error("failed to load items in store:", e);
     }

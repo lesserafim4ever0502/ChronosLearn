@@ -13,12 +13,14 @@
     "windows": [
       {
         "title": "ChronosLearn",
-        "width": 1440,
-        "height": 900,
-        "minWidth": 1120,
-        "minHeight": 720,
+        "width": 1860,
+        "height": 1000,
+        "center": true,
+        "minWidth": 1024,
+        "minHeight": 700,
         "decorations": false,
-        "transparent": true
+        "transparent": true,
+        "resizable": true
       }
     ],
     "security": {

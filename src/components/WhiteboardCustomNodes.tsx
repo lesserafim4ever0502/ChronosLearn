@@ -7,6 +7,7 @@ interface WhiteboardNodeData {
   cardCount?: number;
   dueCount?: number;
   status?: string;
+  scheduleType?: string;
 }
 
 export function CustomNoteNode({ data }: { data: WhiteboardNodeData }) {
@@ -32,8 +33,8 @@ export function CustomNoteNode({ data }: { data: WhiteboardNodeData }) {
 }
 
 export function CustomScheduleNode({ data }: { data: WhiteboardNodeData }) {
-  const isSrs = data.label.includes("💡 SRS");
-  const title = data.label.replace("💡 SRS - ", "").replace("📅 Task - ", "");
+  const isSrs = data.scheduleType === "srs_review";
+  const title = data.label;
 
   return (
     <div

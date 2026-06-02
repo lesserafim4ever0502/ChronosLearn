@@ -10,6 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- EN: Added SQLite-backed task persistence with parent-child tasks, computed progress, quick completion, and schedule task bindings.
+- ZH: 新增基于 SQLite 的任务持久化，支持父子任务、进度计算、快捷完成和日程任务绑定。
+- EN: Added Markdown outline extraction so notebook headings become schedulable knowledge nodes and flashcards are linked to their nearest outline parent.
+- ZH: 新增 Markdown 大纲提取能力，使笔记标题层级成为可排程知识节点，并将闪卡关联到最近的大纲上级。
+- EN: Added task, outline, and schedule relationship data to the learning-plan whiteboard graph.
+- ZH: 为学习计划白板新增任务、大纲与日程关系数据。
 - EN: Added structured notebook mirror-sync summaries, full flashcard listing, notebook item statistics, and whiteboard item metadata for richer review and planning workflows.
 - ZH: 新增结构化 notebook 镜像同步摘要、全量闪卡列表、笔记项统计和白板笔记元数据，用于支撑更完整的复习与学习计划工作流。
 - EN: Scaffolded the ChronosLearn Tauri v2 + React + TypeScript MVP application.
@@ -25,6 +31,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- EN: Increased the default desktop window to 1680x960, raised the minimum window size to 1500x820, centered first launch, and clamped restored window bounds so the full week calendar remains visible.
+- ZH: 将桌面端默认窗口提升到 1680x960、最小窗口提升到 1500x820，首次启动居中，并在恢复窗口记忆时限制到可见区域以保证整周日历完整可见。
+- EN: Changed the calendar task pool from local-only routine cards to persisted task cards with progress bars and quick complete actions.
+- ZH: 将日历任务池从本地临时任务卡改为持久化任务卡，并显示进度条与快捷完成操作。
+- EN: Changed notebook knowledge interactions so left click opens details, chevron toggles outline expansion, and hover no longer competes with detail preview.
+- ZH: 调整知识库笔记交互：左键打开详情、chevron 展开大纲，hover 不再与详情预览冲突。
+- EN: Changed review notebook rows to filter only, removing inline flashcard expansion from notebook blocks.
+- ZH: 将复习页笔记行改为只负责筛选，移除笔记块内部展开闪卡的冲突交互。
+- EN: Designed and integrated a custom minimalist line SVG icon collection (TaskIcon, PomodoroIcon, SrsIcon) in `src/components/icons.tsx` to replace all visual emoji icons (📅, 🍅, 💡, 📚, 📥, 📝, ⏳).
+- ZH: 在 `src/components/icons.tsx` 中设计并整合了自定义极简线条 SVG 图标库（TaskIcon, PomodoroIcon, SrsIcon），用以替代界面上所有 emoji 视觉图标（📅, 🍅, 💡, 📚, 📥, 📝, ⏳）。
+- EN: Decoupled whiteboard node logic by passing clean label text and utilizing structured `scheduleType` attributes instead of fragile emoji string prefix parsing.
+- ZH: 深度重构概念白板节点逻辑，通过直接传递纯净标题文本并使用结构化 `scheduleType` 数据属性，彻底消除了依赖 emoji 字符串前缀解析的脆弱逻辑。
+- EN: Cleaned HTML native select option elements by removing all legacy emojis and symbols, providing a sleek, pure text representation.
+- ZH: 彻底净化原生 HTML select option 下拉框的文本选项，移除了所有的历史 emoji 字符，提供极简高端的纯文字展现。
+
+- EN: Tightened the review workspace layout with a smaller flashcard stage, larger supporting typography, full-height queue scrolling, and left-click expandable notebook rows.
+- ZH: 优化复习工作台布局，缩小闪卡舞台、放大辅助文字、让队列占满左栏高度，并支持左键展开/收回笔记行。
+- EN: Rendered notebook overview previews with lightweight inline Markdown support for bold text, inline code, headings, and simple list markers.
+- ZH: 为笔记概述预览增加轻量级行内 Markdown 渲染，支持加粗、行内代码、标题符号和简单列表标记。
 - EN: Expanded review and whiteboard workspaces to fill the available app surface instead of being constrained to a centered narrow column.
 - ZH: 将复习工作台与白板工作区扩展为铺满可用应用画布，不再受居中窄列约束。
 - EN: Changed notebook hover preview from an external side panel to an inline preview that uses the available space inside each notebook block.
@@ -60,6 +85,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- EN: Removed leftover `.bak` backup files from the workspace.
+- ZH: 移除工作区遗留的 `.bak` 备份文件。
 - EN: Removed built-in demo schedules, demo flashcards, demo whiteboard items, and default routine task seeds so validation starts from real notebook data only.
 - ZH: 移除内置演示日程、演示闪卡、演示白板项和默认任务池种子，确保验收从真实 notebook 数据开始。
 - EN: Excluded the bundled `notebook/computer_network.md` sample from notebook scans and sanitized legacy routine-task cache entries by both id and title.
@@ -67,6 +94,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- EN: Prevented hover preview tooltips from popping up when actively dragging cards or schedule blocks by setting the `is-dragging` class on `document.body` and applying CSS rules to override tooltip displays.
+- ZH: 修复了拖卡片时发生气泡预览的视觉噪声缺陷：在三种拖拽操作中均动态操作 `document.body` 的 `is-dragging` 类，配合 CSS 在拖拽时强制隐藏一切 `.animate-tooltip` 悬浮气泡。
+- EN: Fixed the drag-blocking issue of the mobile/small-screen side drawer where full-screen transparent backdrop buttons captured drop events and blocked element lookup. Set parent wrapper to `pointer-events-none` and deactivated backdrop buttons via CSS pointer events during dragging so `document.elementFromPoint` correctly resolves drop coordinates.
+- ZH: 修复了小窗口左侧抽屉卡片无法拖入日历网格的交互缺陷：将抽屉父容器设为 `pointer-events-none` 并在拖拽时将半透明遮罩背景的 `pointer-events` 强制置为 `none`，使得 `document.elementFromPoint` 拖放终点判定算法能完美穿透遮罩并准确捕捉底下的日历网格坐标单元格。
+- EN: Fixed the "Task Pool" button alignment by adding `mr-[6px]` so it perfectly aligns with the right border of the calendar grid which is pushed by the vertical scrollbar.
+- ZH: 修复了“任务池”按钮对齐缺陷：为按钮添加 `mr-[6px]` 边距，使其与受到垂直滚动条宽度挤压 of 日历网格右侧边界实现像素级对齐。
+- EN: Refactored the mobile/small-screen task pool bottom sheet into a premium left-hand slide-out drawer panel (`w-80 h-full bg-[#fbfaf7]`) with low-contrast frosted backdrop (`backdrop-blur-xs`) and smooth slide animation, leaving the calendar grid completely visible for seamless drag-and-drop operations.
+- ZH: 重构小窗口下任务池布局：将底部遮挡网格的任务面板重构为精致的左侧滑出式抽屉（`w-80 h-full`），配合极简半透磨砂玻璃遮罩与平滑动画，完美暴露出右侧宽广的日历网格以实现无遮挡卡片拖拽。
+- EN: Fixed progress bar overflow in dragged ghost cards by removing all overriding layout styles (padding, font size, border, color) from `ghost.style.cssText` inside `onPointerDown`, ensuring high-fidelity layout replication.
+- ZH: 修复拖动任务卡片时进度条从底部漂移溢出的缺陷：精简 `onPointerDown` 中 Ghost 卡片的 cssText 样式重置，移除多余的 padding、字体和边框覆盖，保留卡片原本完美的自适应宽高与内部进度条比例。
+- EN: Completely fixed scheduled task duplication and duplicate returns by including `task_id`, `knowledge_ref_type`, and `knowledge_ref_id` inside `persistScheduleTime` to preserve the backend SQLite task binding during all move and resize operations.
+- ZH: 彻底解决了日程卡片刷新后在任务池重现以及删除时发生重复退回的缺陷：在 `persistScheduleTime` 提交排程时补全丢失的 `task_id`、`knowledge_ref_type` 和 `knowledge_ref_id` 关联参数，确保拖动与拉伸缩放操作时 Rust SQLite 数据库任务关联完整不丢失，彻底防止误触发新建任务。
+- EN: Fixed the responsive logic bug where clicking the "Task Pool" button failed to pop up the floating task drawer on viewport widths between 768px and 1500px, and perfectly aligned the calendar grid body padding with the header navigation bar (unified from 20px to 16px).
+- ZH: 修复了窗口缩小到非超宽屏区间（768px 至 1500px）时，点击“任务池”按钮无法拉起悬浮任务池抽屉的逻辑缺陷，并统一了日历主体网格与顶部标题栏的边距对齐（从 20px 统一为 16px）。
+- EN: Fixed an issue where task pool cards dragged into the schedule did not disappear from the task pool by filtering out active scheduled tasks from the task pool view memo.
+- ZH: 修复了任务池卡片拖入日程后未从任务池中消失的问题：在任务池 useMemo 中过滤掉已排程的任务 ID，实现完美的双向同步与无缝消失/重显体验。
+- EN: Fixed the unresizable desktop window issue for the frameless custom titlebar application by adding `resizable: true` to the Tauri window configuration, and reduced the unreasonably large window minimum boundaries from 1680x900 to 1024x700 to restore responsive layout scaling.
+- ZH: 修复了无边框窗口无法缩放的缺陷：在 tauri.conf.json 中显式启用 resizable: true，并将原本不合理的 1680x900 窗口最小尺寸限制放宽至 1024x700，从而使页面缩放与响应式自适应布局得得以正常触发。
+- EN: Removed the ReactFlow minimap from the learning-plan whiteboard to avoid the secondary viewport indicator moving differently from direct canvas dragging.
+- ZH: 移除学习计划白板中的 ReactFlow 小地图，避免缩放指示窗口与直接拖动画布的位移反馈不一致。
 - EN: Removed unnecessary notebook-list scrollbars for small item counts and prevented the previous hover preview from appearing as a blank strip beside the sidebar.
 - ZH: 移除少量笔记时不必要的笔记列表滚动条，并修复此前 hover 预览在侧栏旁表现为空白长条的问题。
 - EN: Fixed the whiteboard height so ReactFlow occupies the full workspace and no longer exposes a second shell background below the canvas.

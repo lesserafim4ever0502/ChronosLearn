@@ -2,15 +2,31 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Brain, CalendarDays, Database, Focus, Network, Minus, Square, X } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  getCurrentWindow,
+  PhysicalPosition,
+  PhysicalSize,
+  primaryMonitor,
+  type Window as TauriWindow,
+} from "@tauri-apps/api/window";
 import "./App.css";
 import CalendarGrid from "./components/CalendarGrid";
+import { TaskIcon, PomodoroIcon } from "./components/icons";
 import FocusTimer from "./components/FocusTimer";
 import { useChronosStore } from "./store/useChronosStore";
 import type { Schedule } from "./utils/tauriBridge";
 
 type ViewMode = "calendar" | "whiteboard" | "review";
 const reminderStorageKey = "chronoslearn.notifiedSchedules";
+const windowStateStorageKey = "chronoslearn.windowState.v2";
+const defaultWindowBounds = {
+  width: 1860,
+  height: 1000,
+};
+const minimumWindowBounds = {
+  width: 1024,
+  height: 700,
+};
 const CardReviewSession = lazy(() => import("./components/CardReviewSession"));
 const WhiteboardCanvas = lazy(() => import("./components/WhiteboardCanvas"));
 
@@ -19,7 +35,7 @@ function App() {
   const [focusScheduleId, setFocusScheduleId] = useState<string | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
   const { schedules, reviewPool, initDatabase, loadDueFlashcards, loadAllFlashcards, syncFlashcards } = useChronosStore();
-  const appWindow = getCurrentWindow();
+  const appWindow = useMemo(() => getCurrentWindow(), []);
 
   useEffect(() => {
     const bootstrap = async () => {
@@ -36,6 +52,17 @@ function App() {
 
     void bootstrap();
   }, [initDatabase, loadAllFlashcards, loadDueFlashcards, syncFlashcards]);
+
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    void setupWindowBounds(appWindow).then((nextCleanup) => {
+      cleanup = nextCleanup;
+    });
+
+    return () => {
+      if (cleanup) cleanup();
+    };
+  }, [appWindow]);
 
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
@@ -152,28 +179,28 @@ function App() {
           {/* 窗口控制按钮 */}
           <div className="flex items-center gap-1">
             <button
-              className="inline-flex items-center justify-center size-7 rounded hover:bg-[#eee8dc] text-[#435047] transition-colors"
+              className="inline-flex items-center justify-center size-9 rounded-md hover:bg-[#eee8dc] text-[#435047] transition-colors"
               onClick={() => appWindow?.minimize()}
               tabIndex={-1}
               type="button"
             >
-              <Minus size={14} />
+              <Minus size={16} />
             </button>
             <button
-              className="inline-flex items-center justify-center size-7 rounded hover:bg-[#eee8dc] text-[#435047] transition-colors"
+              className="inline-flex items-center justify-center size-9 rounded-md hover:bg-[#eee8dc] text-[#435047] transition-colors"
               onClick={() => appWindow?.toggleMaximize()}
               tabIndex={-1}
               type="button"
             >
-              <Square size={12} />
+              <Square size={14} />
             </button>
             <button
-              className="inline-flex items-center justify-center size-7 rounded hover:bg-[#bc5f4d] hover:text-white text-[#435047] transition-colors"
+              className="inline-flex items-center justify-center size-9 rounded-md hover:bg-[#bc5f4d] hover:text-white text-[#435047] transition-colors"
               onClick={() => appWindow?.close()}
               tabIndex={-1}
               type="button"
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           </div>
         </div>
@@ -263,11 +290,11 @@ function App() {
 
         {/* 右侧：统计徽章 */}
         <div className="flex items-center gap-3">
-          <span className="text-[9.5px] px-2 py-0.5 rounded bg-[#2f6f73]/5 border border-[#2f6f73]/10 text-[#2f6f73] select-none pointer-events-none">
-            📅 {schedules.length} 时间块
+          <span className="text-[9.5px] px-2 py-0.5 rounded bg-[#2f6f73]/5 border border-[#2f6f73]/10 text-[#2f6f73] select-none pointer-events-none flex items-center gap-1">
+            <TaskIcon size={12} className="text-[#2f6f73]" /> {schedules.length} 时间块
           </span>
-          <span className="text-[9.5px] px-2 py-0.5 rounded bg-[#bc5f4d]/5 border border-[#bc5f4d]/10 text-[#bc5f4d] select-none pointer-events-none">
-            🍅 {reviewPool.dueCount} 张待复习卡
+          <span className="text-[9.5px] px-2 py-0.5 rounded bg-[#bc5f4d]/5 border border-[#bc5f4d]/10 text-[#bc5f4d] select-none pointer-events-none flex items-center gap-1">
+            <PomodoroIcon size={12} className="text-[#bc5f4d]" /> {reviewPool.dueCount} 张待复习卡
           </span>
         </div>
       </footer>
@@ -354,6 +381,161 @@ function readNotifiedScheduleIds() {
 
 function writeNotifiedScheduleIds(ids: Set<string>) {
   window.localStorage.setItem(reminderStorageKey, JSON.stringify([...ids]));
+}
+
+type PersistedWindowBounds = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+async function setupWindowBounds(appWindow: TauriWindow) {
+  if (!("__TAURI_INTERNALS__" in window)) return;
+
+  try {
+    const monitor = await primaryMonitor();
+    if (!monitor) return;
+
+    const workArea = {
+      x: monitor.workArea.position.x,
+      y: monitor.workArea.position.y,
+      width: monitor.workArea.size.width,
+      height: monitor.workArea.size.height,
+    };
+    const stored = readWindowBounds();
+    const target = stored && isWindowBoundsVisible(stored, workArea)
+      ? clampWindowBounds(stored, workArea)
+      : centerWindowBounds(defaultWindowBounds, workArea);
+
+    await appWindow.setSize(new PhysicalSize(target.width, target.height));
+    await appWindow.setPosition(new PhysicalPosition(target.x, target.y));
+
+    let saveTimer = 0;
+    const scheduleSave = () => {
+      window.clearTimeout(saveTimer);
+      saveTimer = window.setTimeout(() => {
+        void saveWindowBounds(appWindow);
+      }, 250);
+    };
+
+    const unlistenMove = await appWindow.onMoved(scheduleSave);
+    const unlistenResize = await appWindow.onResized(scheduleSave);
+    const saveBeforeUnload = () => {
+      void saveWindowBounds(appWindow);
+    };
+
+    window.addEventListener("beforeunload", saveBeforeUnload);
+    return () => {
+      window.clearTimeout(saveTimer);
+      window.removeEventListener("beforeunload", saveBeforeUnload);
+      unlistenMove();
+      unlistenResize();
+    };
+  } catch (error) {
+    console.warn("failed to restore window bounds:", error);
+  }
+}
+
+function readWindowBounds(): PersistedWindowBounds | null {
+  const raw = window.localStorage.getItem(windowStateStorageKey);
+  if (!raw) return null;
+
+  try {
+    const parsed = JSON.parse(raw) as Partial<PersistedWindowBounds>;
+    if (
+      typeof parsed.x === "number" &&
+      typeof parsed.y === "number" &&
+      typeof parsed.width === "number" &&
+      typeof parsed.height === "number"
+    ) {
+      return parsed as PersistedWindowBounds;
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+async function saveWindowBounds(appWindow: TauriWindow) {
+  try {
+    const [isMaximized, isMinimized, isFullscreen] = await Promise.all([
+      appWindow.isMaximized(),
+      appWindow.isMinimized(),
+      appWindow.isFullscreen(),
+    ]);
+    if (isMaximized || isMinimized || isFullscreen) return;
+
+    const [position, size] = await Promise.all([
+      appWindow.outerPosition(),
+      appWindow.outerSize(),
+    ]);
+    window.localStorage.setItem(
+      windowStateStorageKey,
+      JSON.stringify({
+        x: Math.round(position.x),
+        y: Math.round(position.y),
+        width: Math.round(size.width),
+        height: Math.round(size.height),
+      }),
+    );
+  } catch (error) {
+    console.warn("failed to persist window bounds:", error);
+  }
+}
+
+function centerWindowBounds(
+  size: { width: number; height: number },
+  workArea: PersistedWindowBounds,
+): PersistedWindowBounds {
+  const width = Math.min(Math.max(size.width, minimumWindowBounds.width), workArea.width);
+  const height = Math.min(Math.max(size.height, minimumWindowBounds.height), workArea.height);
+
+  return {
+    x: Math.round(workArea.x + (workArea.width - width) / 2),
+    y: Math.round(workArea.y + (workArea.height - height) / 2),
+    width,
+    height,
+  };
+}
+
+function clampWindowBounds(
+  bounds: PersistedWindowBounds,
+  workArea: PersistedWindowBounds,
+): PersistedWindowBounds {
+  const width = Math.min(Math.max(bounds.width, minimumWindowBounds.width), workArea.width);
+  const height = Math.min(Math.max(bounds.height, minimumWindowBounds.height), workArea.height);
+  const maxX = workArea.x + workArea.width - width;
+  const maxY = workArea.y + workArea.height - height;
+
+  return {
+    x: Math.round(Math.min(Math.max(bounds.x, workArea.x), maxX)),
+    y: Math.round(Math.min(Math.max(bounds.y, workArea.y), maxY)),
+    width: Math.round(width),
+    height: Math.round(height),
+  };
+}
+
+function isWindowBoundsVisible(
+  bounds: PersistedWindowBounds,
+  workArea: PersistedWindowBounds,
+) {
+  if (
+    !Number.isFinite(bounds.x) ||
+    !Number.isFinite(bounds.y) ||
+    !Number.isFinite(bounds.width) ||
+    !Number.isFinite(bounds.height) ||
+    Math.abs(bounds.x) > 10_000 ||
+    Math.abs(bounds.y) > 10_000
+  ) {
+    return false;
+  }
+
+  const visibleWidth = Math.min(bounds.x + bounds.width, workArea.x + workArea.width) - Math.max(bounds.x, workArea.x);
+  const visibleHeight = Math.min(bounds.y + bounds.height, workArea.y + workArea.height) - Math.max(bounds.y, workArea.y);
+
+  return visibleWidth >= 240 && visibleHeight >= 180;
 }
 
 async function showScheduleReminder(schedule: Schedule) {

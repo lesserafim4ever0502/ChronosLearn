@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
   Controls,
-  MiniMap,
   ReactFlow,
   addEdge,
   useEdgesState,
@@ -17,6 +16,7 @@ import { listWhiteboardData } from "../utils/tauriBridge";
 import type { Flashcard, WhiteboardData, WhiteboardItem, WhiteboardSchedule } from "../utils/tauriBridge";
 import { useChronosStore } from "../store/useChronosStore";
 import { CustomNoteNode, CustomScheduleNode } from "./WhiteboardCustomNodes";
+import InlineMarkdown from "./InlineMarkdown";
 
 const nodeTypes = {
   noteNode: CustomNoteNode,
@@ -164,7 +164,6 @@ export default function WhiteboardCanvas() {
           onlyRenderVisibleElements
         >
           <Background color="#d9d2c3" gap={18} />
-          <MiniMap pannable zoomable />
           <Controls />
         </ReactFlow>
       </div>
@@ -193,8 +192,8 @@ export default function WhiteboardCanvas() {
                 <section className="rounded-lg border border-[#e5ded1] bg-white p-3">
               <p className="text-xs font-black text-[#8a938c]">笔记源</p>
               <h3 className="mt-1 line-clamp-2 text-base font-black">{selectedItem.title ?? selectedItem.id}</h3>
-              <p className="mt-2 text-xs font-semibold leading-relaxed text-[#647067]">
-                {selectedItem.preview_text || "暂无摘要。"}
+              <p className="mt-2 text-sm font-semibold leading-relaxed text-[#647067]">
+                <InlineMarkdown text={selectedItem.preview_text} />
               </p>
               <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] font-bold">
                 <span className="rounded bg-[#f8f5ee] px-2 py-1.5">卡片 {selectedItem.card_count ?? 0}</span>
@@ -293,8 +292,10 @@ function buildLearningPlanGraph(data: WhiteboardData) {
   const nextNodes: Node[] = [];
   const nextEdges: Edge[] = [];
   const itemIds = new Set(data.items.map((item) => item.id));
+  const outlineIds = new Set(data.outlines.map((outline) => outline.id));
+  const taskIds = new Set(data.tasks.map((task) => task.id));
 
-  if (data.items.length === 0 && data.schedules.length === 0) {
+  if (data.items.length === 0 && data.schedules.length === 0 && data.tasks.length === 0) {
     return {
       nextNodes: [
         {
@@ -313,7 +314,9 @@ function buildLearningPlanGraph(data: WhiteboardData) {
   }
 
   data.items.forEach((item, index) => {
-    const isScheduled = data.schedules.some((schedule) => schedule.item_id === item.id);
+    const isScheduled = data.schedules.some((schedule) =>
+      schedule.item_id === item.id || (schedule.knowledge_ref_type === "item" && schedule.knowledge_ref_id === item.id),
+    );
     nextNodes.push({
       id: `item-${item.id}`,
       type: "noteNode",
@@ -331,24 +334,80 @@ function buildLearningPlanGraph(data: WhiteboardData) {
     });
   });
 
+  data.outlines
+    .filter((outline) => outline.level <= 2)
+    .forEach((outline, index) => {
+      nextNodes.push({
+        id: `outline-${outline.id}`,
+        type: "noteNode",
+        position: {
+          x: outline.x ?? 280,
+          y: outline.y ?? index * 125 + 120,
+        },
+        data: {
+          label: outline.title,
+          subtitle: `H${outline.level} 大纲`,
+          cardCount: outline.card_count ?? 0,
+          dueCount: outline.due_count ?? 0,
+          hasManualPosition: outline.x !== undefined && outline.y !== undefined,
+        },
+      });
+      nextEdges.push({
+        id: `system-item-${outline.item_id}-outline-${outline.id}`,
+        source: `item-${outline.item_id}`,
+        target: `outline-${outline.id}`,
+        data: { persisted: false },
+        style: { stroke: "#8a938c", strokeWidth: 1.5, opacity: 0.48 },
+      });
+    });
+
+  data.tasks.forEach((task, index) => {
+    nextNodes.push({
+      id: `task-${task.id}`,
+      type: "scheduleNode",
+      position: {
+        x: task.parent_id ? 1010 : 780,
+        y: index * 120 + 80,
+      },
+      data: {
+        label: task.title,
+        subtitle: `任务进度 ${task.progress}%`,
+        status: task.status,
+        hasManualPosition: false,
+      },
+    });
+    if (task.parent_id && taskIds.has(task.parent_id)) {
+      nextEdges.push({
+        id: `system-task-${task.parent_id}-${task.id}`,
+        source: `task-${task.parent_id}`,
+        target: `task-${task.id}`,
+        data: { persisted: false },
+        style: { stroke: "#2f6f73", strokeWidth: 1.5, opacity: 0.56 },
+      });
+    }
+  });
+
   data.schedules.forEach((schedule, index) => {
-    const linked = schedule.item_id && itemIds.has(schedule.item_id);
+    const linkedItem = schedule.item_id && itemIds.has(schedule.item_id);
+    const linkedOutline = schedule.knowledge_ref_type === "outline" && schedule.knowledge_ref_id && outlineIds.has(schedule.knowledge_ref_id);
+    const linkedTask = schedule.task_id && taskIds.has(schedule.task_id);
     nextNodes.push({
       id: `schedule-${schedule.id}`,
       type: "scheduleNode",
       position: {
-        x: schedule.x ?? (linked ? 430 : 720),
+        x: schedule.x ?? (linkedItem || linkedOutline ? 520 : linkedTask ? 1040 : 720),
         y: schedule.y ?? index * 145 + 60,
       },
       data: {
-        label: `${schedule.type === "srs_review" ? "💡 SRS" : "📅 Task"} - ${schedule.title}`,
+        label: schedule.title,
+        scheduleType: schedule.type,
         subtitle: formatScheduleTime(schedule),
         status: schedule.status,
         hasManualPosition: schedule.x !== undefined && schedule.y !== undefined,
       },
     });
 
-    if (linked && schedule.item_id) {
+    if (linkedItem && schedule.item_id) {
       nextEdges.push({
         id: `system-item-${schedule.item_id}-schedule-${schedule.id}`,
         source: `item-${schedule.item_id}`,
@@ -356,6 +415,25 @@ function buildLearningPlanGraph(data: WhiteboardData) {
         animated: schedule.type === "srs_review",
         data: { persisted: false },
         style: { stroke: schedule.type === "srs_review" ? "#bc5f4d" : "#2f6f73", strokeWidth: 2, opacity: 0.72 },
+      });
+    }
+    if (linkedOutline && schedule.knowledge_ref_id) {
+      nextEdges.push({
+        id: `system-outline-${schedule.knowledge_ref_id}-schedule-${schedule.id}`,
+        source: `outline-${schedule.knowledge_ref_id}`,
+        target: `schedule-${schedule.id}`,
+        animated: schedule.type === "srs_review",
+        data: { persisted: false },
+        style: { stroke: "#bc5f4d", strokeWidth: 2, opacity: 0.72 },
+      });
+    }
+    if (linkedTask && schedule.task_id) {
+      nextEdges.push({
+        id: `system-task-${schedule.task_id}-schedule-${schedule.id}`,
+        source: `task-${schedule.task_id}`,
+        target: `schedule-${schedule.id}`,
+        data: { persisted: false },
+        style: { stroke: "#2f6f73", strokeWidth: 2, opacity: 0.72 },
       });
     }
   });

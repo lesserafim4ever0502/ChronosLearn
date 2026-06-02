@@ -24,6 +24,8 @@
 
 - `src/App.tsx`: Main workspace layout, navigation, lazy workspace loading, status bar, and focus overlay orchestration.
 - `src/App.tsx`: 主工作台布局、导航、工作区懒加载、状态栏和专注浮层编排。
+- `src/components/icons.tsx`: Custom minimalist line SVG icon collection (TaskIcon, PomodoroIcon, SrsIcon).
+- `src/components/icons.tsx`: 纯手工绘制的 React 极简线条 SVG 图标库。
 - `src/components/CalendarGrid.tsx`: Weekly time block grid and uncontrolled pointer drag behavior.
 - `src/components/CalendarGrid.tsx`: 周时间块网格与非受控 pointer 拖拽行为。
 - `src/components/FocusTimer.tsx`: Pomodoro focus overlay and HTML audio cleanup.

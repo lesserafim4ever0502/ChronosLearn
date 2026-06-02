@@ -18,7 +18,10 @@ import {
   Save,
 } from "lucide-react";
 import { useChronosStore } from "../store/useChronosStore";
-import { Schedule, ScheduleStatus, ScheduleType, Flashcard } from "../utils/tauriBridge";
+import { Inbox, Clock } from "lucide-react";
+import { TaskIcon, PomodoroIcon, SrsIcon } from "./icons";
+import { Schedule, ScheduleStatus, ScheduleType, Flashcard, NotebookOutlineNode } from "../utils/tauriBridge";
+import InlineMarkdown from "./InlineMarkdown";
 
 type CalendarMode = "day" | "week";
 
@@ -34,6 +37,12 @@ interface RoutineItem {
   count: number;
   accent: string;
   itemId?: string | null;
+  taskId?: string | null;
+  parentId?: string | null;
+  progress?: number;
+  completedSubtasks?: number;
+  totalSubtasks?: number;
+  status?: ScheduleStatus;
 }
 
 interface KnowledgeItem {
@@ -44,6 +53,10 @@ interface KnowledgeItem {
   updated_at?: number | null;
   card_count?: number;
   due_count?: number;
+}
+
+interface KnowledgeOutlineNode extends NotebookOutlineNode {
+  item_title?: string | null;
 }
 
 const weekdayLabels = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -172,8 +185,14 @@ export default function CalendarGrid({
   const {
     schedules = [],
     items: dbItems = [],
+    tasks = [],
+    outlines = [],
     loadSchedulesBetween,
     saveSchedule,
+    loadTasks,
+    saveTask,
+    completeTask,
+    removeTask,
     removeSchedule,
     getFlashcardsByItem,
   } = useChronosStore();
@@ -216,27 +235,33 @@ export default function CalendarGrid({
 
   const visibleStartTime = visibleDates[0].getTime();
   const visibleEndTime = addDays(visibleDates[visibleDates.length - 1], 1).getTime();
-  // week: 7天×140px+64px轴=1044px
-  const colMinWidth = mode === "day" ? 240 : 140;
-  const calendarMinWidth = mode === "week"
-    ? timeAxisWidth + 7 * 140
-    : 0;
-  const gridTemplateColumns = `${timeAxisWidth}px repeat(${visibleDates.length}, minmax(${colMinWidth}px, 1fr))`;
+  const calendarMinWidth = mode === "day" ? timeAxisWidth + 240 : 0;
+  const gridTemplateColumns = mode === "week"
+    ? `${timeAxisWidth}px repeat(${visibleDates.length}, minmax(0, 1fr))`
+    : `${timeAxisWidth}px repeat(${visibleDates.length}, minmax(240px, 1fr))`;
 
-  // 混合日常待办任务预置与 LocalStorage 同步
-  const [routineTasks, setRoutineTasks] = useState<RoutineItem[]>(() => {
-    const stored = window.localStorage.getItem("chronoslearn.routineTasks");
-    if (stored) {
-      try {
-        return (JSON.parse(stored) as RoutineItem[]).filter(
-          (task) => !isLegacyRoutineTask(task),
-        );
-      } catch (e) {
-        console.error("加载日常任务池失败:", e);
-      }
-    }
-    return [];
-  });
+  const routineTasks = useMemo<RoutineItem[]>(() => {
+    const scheduledTaskIds = new Set(
+      schedules
+        .map((s) => s.task_id)
+        .filter((id): id is string => !!id)
+    );
+    return tasks
+      .filter((task) => !task.archived_at && !task.parent_id && !scheduledTaskIds.has(task.id))
+      .map((task) => ({
+        id: task.id,
+        title: task.title,
+        type: "normal" as const,
+        count: 1,
+        accent: "bg-[#2f6f73]",
+        taskId: task.id,
+        parentId: task.parent_id,
+        progress: task.progress,
+        completedSubtasks: task.completed_subtasks,
+        totalSubtasks: task.total_subtasks,
+        status: task.status,
+      }));
+  }, [tasks, schedules]);
 
   const [archivedTasks, setArchivedTasks] = useState<{ id: string; title: string; archivedAt: number }[]>(() => {
     const stored = window.localStorage.getItem("chronoslearn.archivedTasks");
@@ -251,15 +276,29 @@ export default function CalendarGrid({
   });
 
   useEffect(() => {
-    window.localStorage.setItem("chronoslearn.routineTasks", JSON.stringify(routineTasks));
-  }, [routineTasks]);
+    void loadTasks();
+  }, [loadTasks]);
 
   useEffect(() => {
-    setRoutineTasks((tasks) => {
-      const nextTasks = tasks.filter((task) => !isLegacyRoutineTask(task));
-      return nextTasks.length === tasks.length ? tasks : nextTasks;
-    });
-  }, []);
+    if (tasks.length > 0) return;
+    const stored = window.localStorage.getItem("chronoslearn.routineTasks");
+    if (!stored) return;
+    try {
+      const legacyTasks = (JSON.parse(stored) as RoutineItem[]).filter(
+        (task) => !isLegacyRoutineTask(task),
+      );
+      legacyTasks.forEach((task, index) => {
+        void saveTask({
+          id: task.id,
+          title: task.title,
+          status: "pending",
+          order_index: index,
+        });
+      });
+    } catch (e) {
+      console.error("迁移本地任务池失败:", e);
+    }
+  }, [saveTask, tasks.length]);
 
   useEffect(() => {
     window.localStorage.setItem("chronoslearn.archivedTasks", JSON.stringify(archivedTasks));
@@ -534,19 +573,25 @@ export default function CalendarGrid({
   }, [schedules, visibleDates]);
 
   const handleReorderTasks = (draggedId: string, hoveredId: string) => {
-    setRoutineTasks((prev) => {
-      const list = [...prev];
-      const dIdx = list.findIndex(t => t.id === draggedId);
-      const hIdx = list.findIndex(t => t.id === hoveredId);
-      if (dIdx === -1 || hIdx === -1 || dIdx === hIdx) return prev;
-      const [dragged] = list.splice(dIdx, 1);
-      list.splice(hIdx, 0, dragged);
-      return list;
+    const list = [...routineTasks];
+    const dIdx = list.findIndex(t => t.id === draggedId);
+    const hIdx = list.findIndex(t => t.id === hoveredId);
+    if (dIdx === -1 || hIdx === -1 || dIdx === hIdx) return;
+    const [dragged] = list.splice(dIdx, 1);
+    list.splice(hIdx, 0, dragged);
+    list.forEach((task, index) => {
+      void saveTask({
+        id: task.id,
+        parent_id: task.parentId ?? null,
+        title: task.title,
+        status: task.status ?? "pending",
+        order_index: index,
+      });
     });
   };
 
   const deleteTask = (id: string) => {
-    setRoutineTasks((prev) => prev.filter((t) => t.id !== id));
+    void removeTask(id);
   };
 
   const createSchedule = async (
@@ -555,6 +600,8 @@ export default function CalendarGrid({
     slot: DropSlot,
     itemId: string | null = null,
     cardId?: string,
+    knowledgeRefType?: "item" | "outline",
+    knowledgeRefId?: string,
   ) => {
     const start = dateAtMinutes(visibleDates[slot.dayIndex], slot.minutes);
     const end = new Date(start.getTime() + defaultDurationMinutes * 60_000);
@@ -565,11 +612,10 @@ export default function CalendarGrid({
       start_time: start.getTime(),
       end_time: end.getTime(),
       item_id: itemId,
+      task_id: cardId && !itemId ? cardId : null,
+      knowledge_ref_type: knowledgeRefType ?? (itemId ? "item" : null),
+      knowledge_ref_id: knowledgeRefId ?? itemId,
     });
-
-    if (cardId) {
-      setRoutineTasks((prev) => prev.filter((t) => t.id !== cardId));
-    }
   };
 
   const moveSchedule = async (schedule: Schedule, slot: DropSlot) => {
@@ -621,24 +667,25 @@ export default function CalendarGrid({
   };
 
   const updateTaskTitle = (id: string, title: string) => {
-    setRoutineTasks((items) =>
-      items.map((item) => (item.id === id ? { ...item, title } : item)),
-    );
+    const task = routineTasks.find((item) => item.id === id);
+    if (!task) return;
+    void saveTask({
+      id,
+      parent_id: task.parentId ?? null,
+      title,
+      status: task.status ?? "pending",
+      order_index: routineTasks.findIndex((item) => item.id === id),
+    });
   };
 
   const addTask = (title: string) => {
     const trimmed = title.trim();
     if (!trimmed) return;
-    setRoutineTasks((items) => [
-      ...items,
-      {
-        id: crypto.randomUUID(),
-        title: trimmed,
-        type: "normal",
-        count: 1,
-        accent: "bg-[#2f6f73]",
-      },
-    ]);
+    void saveTask({
+      title: trimmed,
+      status: "pending",
+      order_index: routineTasks.length,
+    });
   };
 
   const confirmDeleteTask = (id: string, title: string) => {
@@ -706,9 +753,26 @@ export default function CalendarGrid({
           height: 0 !important;
           width: 0 !important;
         }
+        @keyframes slideInLeft {
+          from {
+            transform: translate3d(-100%, 0, 0);
+          }
+          to {
+            transform: translate3d(0, 0, 0);
+          }
+        }
+        .animate-slideInLeft {
+          animation: slideInLeft 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        body.is-dragging .animate-tooltip {
+          display: none !important;
+        }
+        body.is-dragging .mobile-drawer-backdrop {
+          pointer-events: none !important;
+        }
       `}} />
       {/* 左侧任务池 */}
-      <aside className="hidden w-80 shrink-0 border-r border-[#d9d2c3] bg-[#fbfaf7]/85 p-4 md:flex flex-col min-h-0 overflow-hidden">
+      <aside className="hidden w-80 shrink-0 border-r border-[#d9d2c3] bg-[#fbfaf7]/85 p-4 min-[1500px]:flex flex-col min-h-0 overflow-hidden">
         <div className="flex rounded-lg border border-[#cfc7b6]/70 bg-[#fffdf9] p-1 gap-1 mb-4 shrink-0 shadow-sm mr-2">
           <button
             className={`flex-1 text-center py-2 text-xs font-bold rounded-md transition-all duration-200 ${
@@ -716,7 +780,7 @@ export default function CalendarGrid({
             }`}
             onClick={() => setActiveTab("routine")}
           >
-            📅 任务池
+            <TaskIcon size={15} className="inline mr-1 text-[#2f6f73]" /> 任务池
           </button>
           <button
             className={`flex-1 text-center py-2 text-xs font-bold rounded-md transition-all duration-200 ${
@@ -724,7 +788,7 @@ export default function CalendarGrid({
             }`}
             onClick={() => setActiveTab("knowledge")}
           >
-            📚 知识库
+            <BookOpen size={15} className="inline mr-1 text-[#2f6f73]" /> 知识库
           </button>
           <button
             className={`flex-1 text-center py-2 text-xs font-bold rounded-md transition-all duration-200 ${
@@ -732,7 +796,7 @@ export default function CalendarGrid({
             }`}
             onClick={() => setActiveTab("archive")}
           >
-            📥 归档
+            <Inbox size={15} className="inline mr-1 text-[#2f6f73]" /> 归档
           </button>
         </div>
 
@@ -747,6 +811,7 @@ export default function CalendarGrid({
             onReorderTasks={handleReorderTasks}
             lastSwappedId={lastSwappedId}
             onConfirmDeleteTask={confirmDeleteTask}
+            onCompleteTask={(id) => void completeTask(id)}
             onOpenRoutineEditor={handleOpenRoutineEditor}
           />
         ) : (
@@ -754,6 +819,7 @@ export default function CalendarGrid({
             {activeTab === "knowledge" ? (
               <KnowledgePool
                 items={dbItems}
+                outlines={outlines}
                 onDropToCalendar={createSchedule}
                 getFlashcardsByItem={getFlashcardsByItem}
                 updateDropPreview={updateDropPreview}
@@ -777,7 +843,7 @@ export default function CalendarGrid({
       </aside>
 
       {/* 日历主体 */}
-      <section className="flex min-w-0 flex-1 flex-col p-4 md:p-5 bg-[#fffdf9]">
+      <section className="flex min-w-0 flex-1 flex-col p-4 bg-[#fffdf9]">
         <div className="mb-3 grid grid-cols-1 gap-2 sm:flex sm:items-center sm:justify-between shrink-0">
           <div className="flex rounded-md border border-[#cfc7b6] bg-[#fffdf9] p-1 shadow-sm">
             <ModeButton
@@ -795,7 +861,7 @@ export default function CalendarGrid({
           </div>
 
           <button
-            className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#cfc7b6] bg-[#fffdf9] px-3 py-2 text-sm text-[#435047] sm:w-auto md:hidden"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#cfc7b6] bg-[#fffdf9] px-3 py-2 text-sm text-[#435047] sm:w-auto min-[1500px]:hidden mr-[6px]"
             onClick={() => setIsPoolOpen(true)}
             type="button"
           >
@@ -810,7 +876,7 @@ export default function CalendarGrid({
           ref={topScrollRef}
           style={{ visibility: mode === "week" ? "visible" : "hidden" }}
         >
-          <div style={{ height: 1, width: calendarMinWidth || "100%" }} />
+          <div style={{ height: 1, width: mode === "week" ? "100%" : calendarMinWidth || "100%" }} />
         </div>
 
         <div
@@ -823,7 +889,10 @@ export default function CalendarGrid({
             className={`rounded-lg border border-[#d9d2c3] bg-[#fffdf9] shadow-sm transition-opacity duration-150 ${
               isScrollReady ? "opacity-100" : "opacity-0"
             }`}
-            style={{ minWidth: calendarMinWidth || "100%" }}
+            style={{
+              minWidth: calendarMinWidth || "100%",
+              width: mode === "week" ? "100%" : undefined,
+            }}
           >
             <div
               className="grid border-b border-[#d9d2c3] bg-[#f8f5ee] sticky top-0 z-20 shadow-xs rounded-t-lg"
@@ -1054,16 +1123,13 @@ export default function CalendarGrid({
                           title: "退回日程至任务池",
                           message: `确定要删除未完成日程 [${title}] 吗？删除后该任务将退回到日常任务池。`,
                           onConfirm: async () => {
-                            setRoutineTasks((prev) => [
-                              {
-                                id: crypto.randomUUID(),
+                            if (!sched.task_id) {
+                              await saveTask({
                                 title: sched.title,
-                                type: sched.type,
-                                count: 1,
-                                accent: "bg-[#2f6f73]",
-                              },
-                              ...prev,
-                            ]);
+                                status: "pending",
+                                order_index: 0,
+                              });
+                            }
                             await removeSchedule(id);
                           },
                         });
@@ -1083,38 +1149,38 @@ export default function CalendarGrid({
 
       {/* 移动端任务池 */}
       {isPoolOpen ? (
-        <div className="fixed inset-0 z-50 bg-black/20 md:hidden flex flex-col justify-end">
+        <div className="fixed inset-0 z-50 min-[1500px]:hidden flex justify-start pointer-events-none">
           <button
             aria-label="关闭任务池"
-            className="absolute inset-0 h-full w-full bg-black/30"
+            className="pointer-events-auto mobile-drawer-backdrop absolute inset-0 h-full w-full bg-[#101410]/15 backdrop-blur-xs transition-opacity duration-300"
             onClick={() => setIsPoolOpen(false)}
             type="button"
           />
-          <aside className="relative rounded-t-lg border border-[#d9d2c3] bg-[#fbfaf7] p-4 shadow-xl max-h-[70vh] overflow-y-auto">
-            <div className="flex rounded-md border border-[#cfc7b6] bg-[#fffdf9] p-0.5 mb-4">
+          <aside className="pointer-events-auto relative w-80 h-full border-r border-[#d9d2c3] bg-[#fbfaf7] p-4 shadow-2xl flex flex-col min-h-0 overflow-hidden animate-slideInLeft">
+            <div className="flex rounded-lg border border-[#cfc7b6]/70 bg-[#fffdf9] p-1 gap-1 mb-4 shrink-0 shadow-sm">
               <button
-                className={`flex-1 text-center py-1.5 text-xs font-bold rounded transition ${
-                  activeTab === "routine" ? "bg-[#23352d] text-white" : "text-[#435047]"
+                className={`flex-1 text-center py-2 text-xs font-bold rounded-md transition-all duration-200 ${
+                  activeTab === "routine" ? "bg-[#23352d] text-white shadow-sm" : "text-[#435047] hover:bg-[#eee8dc]/60"
                 }`}
                 onClick={() => setActiveTab("routine")}
               >
-                📅 任务池
+                <TaskIcon size={15} className="inline mr-1 text-[#2f6f73]" /> 任务池
               </button>
               <button
-                className={`flex-1 text-center py-1.5 text-xs font-bold rounded transition ${
-                  activeTab === "knowledge" ? "bg-[#23352d] text-white" : "text-[#435047]"
+                className={`flex-1 text-center py-2 text-xs font-bold rounded-md transition-all duration-200 ${
+                  activeTab === "knowledge" ? "bg-[#23352d] text-white shadow-sm" : "text-[#435047] hover:bg-[#eee8dc]/60"
                 }`}
                 onClick={() => setActiveTab("knowledge")}
               >
-                📚 知识库
+                <BookOpen size={15} className="inline mr-1 text-[#2f6f73]" /> 知识库
               </button>
               <button
-                className={`flex-1 text-center py-1.5 text-xs font-bold rounded transition ${
-                  activeTab === "archive" ? "bg-[#23352d] text-white" : "text-[#435047]"
+                className={`flex-1 text-center py-2 text-xs font-bold rounded-md transition-all duration-200 ${
+                  activeTab === "archive" ? "bg-[#23352d] text-white shadow-sm" : "text-[#435047] hover:bg-[#eee8dc]/60"
                 }`}
                 onClick={() => setActiveTab("archive")}
               >
-                📥 归档
+                <Inbox size={15} className="inline mr-1 text-[#2f6f73]" /> 归档
               </button>
             </div>
             
@@ -1122,8 +1188,8 @@ export default function CalendarGrid({
               <TaskPool
                 items={routineTasks.map(t => ({ ...t, itemId: null }))}
                 onAddTask={addTask}
-                onDropToCalendar={async (title, type, slot, itemId, cardId) => {
-                  await createSchedule(title, type, slot, itemId, cardId);
+                onDropToCalendar={async (title, type, slot, itemId, cardId, knowledgeRefType, knowledgeRefId) => {
+                  await createSchedule(title, type, slot, itemId, cardId, knowledgeRefType, knowledgeRefId);
                   setIsPoolOpen(false);
                 }}
                 onUpdateTitle={updateTaskTitle}
@@ -1132,31 +1198,37 @@ export default function CalendarGrid({
                 onReorderTasks={handleReorderTasks}
                 lastSwappedId={lastSwappedId}
                 onConfirmDeleteTask={confirmDeleteTask}
+                onCompleteTask={(id) => void completeTask(id)}
                 onOpenRoutineEditor={handleOpenRoutineEditor}
               />
-            ) : activeTab === "knowledge" ? (
-              <KnowledgePool
-                items={dbItems}
-                onDropToCalendar={async (title, type, slot, itemId) => {
-                  await createSchedule(title, type, slot, itemId);
-                  setIsPoolOpen(false);
-                }}
-                getFlashcardsByItem={getFlashcardsByItem}
-                updateDropPreview={updateDropPreview}
-              />
             ) : (
-              <ArchivePool
-                items={archivedTasks}
-                onClearAll={() => {
-                  setConfirmState({
-                    title: "清空归档历史",
-                    message: "确定要清空所有的已归档日程历史吗？此操作不可逆。",
-                    onConfirm: () => {
-                      setArchivedTasks([]);
-                    },
-                  });
-                }}
-              />
+              <div className="flex-1 overflow-y-auto min-h-0 pr-1.5">
+                {activeTab === "knowledge" ? (
+                  <KnowledgePool
+                    items={dbItems}
+                    outlines={outlines}
+                    onDropToCalendar={async (title, type, slot, itemId, cardId, knowledgeRefType, knowledgeRefId) => {
+                      await createSchedule(title, type, slot, itemId, cardId, knowledgeRefType, knowledgeRefId);
+                      setIsPoolOpen(false);
+                    }}
+                    getFlashcardsByItem={getFlashcardsByItem}
+                    updateDropPreview={updateDropPreview}
+                  />
+                ) : (
+                  <ArchivePool
+                    items={archivedTasks}
+                    onClearAll={() => {
+                      setConfirmState({
+                        title: "清空归档历史",
+                        message: "确定要清空所有的已归档日程历史吗？此操作不可逆。",
+                        onConfirm: () => {
+                          setArchivedTasks([]);
+                        },
+                      });
+                    }}
+                  />
+                )}
+              </div>
             )}
           </aside>
         </div>
@@ -1188,14 +1260,18 @@ export default function CalendarGrid({
             if (editingSchedule) {
               await saveSchedule({
                 id: editingSchedule.id,
+                task_id: editingSchedule.task_id,
+                knowledge_ref_type: updatedFields.item_id ? "item" : editingSchedule.knowledge_ref_type,
+                knowledge_ref_id: updatedFields.item_id || editingSchedule.knowledge_ref_id || null,
                 ...updatedFields,
               });
             } else if (editingRoutine) {
-              setRoutineTasks((prev) => prev.map(t => t.id === editingRoutine.id ? {
-                ...t,
+              await saveTask({
+                id: editingRoutine.id,
+                parent_id: editingRoutine.parentId ?? null,
                 title: updatedFields.title,
-                type: updatedFields.type,
-              } : t));
+                status: editingRoutine.status ?? "pending",
+              });
             }
             setIsEditorOpen(false);
             setEditingSchedule(null);
@@ -1228,16 +1304,11 @@ export default function CalendarGrid({
                   title: "退回日程至任务池",
                   message: `确定要删除未完成日程 [${schedule.title}] 吗？删除后该任务将退回到日常任务池。`,
                   onConfirm: async () => {
-                    setRoutineTasks((prev) => [
-                      {
-                        id: crypto.randomUUID(),
-                        title: schedule.title,
-                        type: schedule.type,
-                        count: 1,
-                        accent: "bg-[#2f6f73]",
-                      },
-                      ...prev,
-                    ]);
+                    await saveTask({
+                      title: schedule.title,
+                      status: "pending",
+                      order_index: 0,
+                    });
                     await removeSchedule(schedule.id);
                     setIsEditorOpen(false);
                     setEditingSchedule(null);
@@ -1286,6 +1357,7 @@ function TaskPool({
   onReorderTasks,
   lastSwappedId,
   onConfirmDeleteTask,
+  onCompleteTask,
   onOpenRoutineEditor,
 }: {
   items: Array<RoutineItem & { itemId?: string | null }>;
@@ -1296,6 +1368,8 @@ function TaskPool({
     slot: DropSlot,
     itemId?: string | null,
     cardId?: string,
+    knowledgeRefType?: "item" | "outline",
+    knowledgeRefId?: string,
   ) => Promise<void>;
   onUpdateTitle: (id: string, title: string) => void;
   updateDropPreview: (slot: DropSlot | null) => void;
@@ -1303,6 +1377,7 @@ function TaskPool({
   onReorderTasks: (draggedId: string, hoveredId: string) => void;
   lastSwappedId: string | null;
   onConfirmDeleteTask: (id: string, title: string) => void;
+  onCompleteTask: (id: string) => void;
   onOpenRoutineEditor?: (item: RoutineItem & { itemId?: string | null }, rect?: DOMRect) => void;
 }) {
   const [newTitle, setNewTitle] = useState("");
@@ -1413,6 +1488,7 @@ function TaskPool({
             onReorderTasks={onReorderTasks}
             isSwapping={lastSwappedId === item.id}
             onConfirmDelete={onConfirmDeleteTask}
+            onCompleteTask={onCompleteTask}
             onOpenRoutineEditor={onOpenRoutineEditor}
           />
         ))}
@@ -1476,17 +1552,21 @@ function ArchivePool({
 // ==================== 2. 知识库折叠树大纲子组件 ====================
 function KnowledgePool({
   items = [],
+  outlines = [],
   onDropToCalendar,
   getFlashcardsByItem,
   updateDropPreview,
 }: {
   items: KnowledgeItem[];
+  outlines: KnowledgeOutlineNode[];
   onDropToCalendar: (
     title: string,
     type: ScheduleType,
     slot: DropSlot,
     itemId?: string | null,
     cardId?: string,
+    knowledgeRefType?: "item" | "outline",
+    knowledgeRefId?: string,
   ) => Promise<void>;
   getFlashcardsByItem: (itemId: string) => Promise<Flashcard[]>;
   updateDropPreview: (slot: DropSlot | null) => void;
@@ -1495,6 +1575,16 @@ function KnowledgePool({
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
   const [itemFlashcards, setItemFlashcards] = useState<Record<string, Flashcard[]>>({});
   const [loadingMap, setLoadingMap] = useState<Record<string, boolean>>({});
+  const [selectedItem, setSelectedItem] = useState<KnowledgeItem | null>(null);
+  const outlinesByItem = useMemo(() => {
+    const grouped = new Map<string, KnowledgeOutlineNode[]>();
+    outlines.forEach((outline) => {
+      const next = grouped.get(outline.item_id) ?? [];
+      next.push(outline);
+      grouped.set(outline.item_id, next);
+    });
+    return grouped;
+  }, [outlines]);
 
   const ensureItemCards = async (itemId: string) => {
     if (!itemFlashcards[itemId] && !loadingMap[itemId]) {
@@ -1538,6 +1628,7 @@ function KnowledgePool({
             const isExpanded = !!expandedItems[item.id];
             const isLoading = !!loadingMap[item.id];
             const cards = itemFlashcards[item.id] || [];
+            const itemOutlines = outlinesByItem.get(item.id) ?? [];
             return (
               <div
                 key={item.id}
@@ -1551,21 +1642,32 @@ function KnowledgePool({
                   title={item.title || "未命名笔记本"}
                   type="normal"
                   itemId={item.id}
+                  knowledgeRefType="item"
+                  knowledgeRefId={item.id}
                   onDropToCalendar={onDropToCalendar}
                   updateDropPreview={updateDropPreview}
                 >
-                  <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_22px] items-center gap-2 group/row">
+                  <div className="grid w-full grid-cols-[28px_minmax(0,1fr)_auto_22px] items-center gap-2 group/row">
                     <button
-                      className="flex min-w-0 items-center gap-1.5 text-left pointer-events-auto"
+                      className="grid size-7 place-items-center rounded-md text-[#647067] hover:bg-[#f8f5ee] pointer-events-auto"
                       onClick={(e) => {
                         e.stopPropagation(); // 阻止拖拽冒泡
                         void toggleExpand(item.id);
                       }}
                       type="button"
                     >
-                      {isExpanded ? <ChevronDown size={14} className="text-[#647067]" /> : <ChevronRight size={14} className="text-[#647067]" />}
+                      {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                    </button>
+                    <button
+                      className="flex min-w-0 items-center gap-1.5 text-left pointer-events-auto"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedItem(item);
+                      }}
+                      type="button"
+                    >
                       <BookOpen size={14} className="text-[#2f6f73]" />
-                      <span className="text-xs font-bold truncate text-[#23352d]">
+                      <span className="text-sm font-bold truncate text-[#23352d]">
                         {item.title || "未命名笔记本"}
                       </span>
                     </button>
@@ -1573,44 +1675,42 @@ function KnowledgePool({
                       <span className="rounded bg-[#f8f5ee] px-1.5 py-1">卡 {item.card_count ?? cards.length}</span>
                       <span className="rounded bg-[#fffaf5] px-1.5 py-1 text-[#bc5f4d]">待 {item.due_count ?? 0}</span>
                     </div>
-                    <GripVertical size={13} className="text-[#8a938c]/40 group-hover/row:text-[#8a938c] transition-colors shrink-0" />
+                    <GripVertical size={15} className="text-[#8a938c]/40 group-hover/row:text-[#8a938c] transition-colors shrink-0" />
                   </div>
                 </WholeRowDraggableWrapper>
 
-                <div className="mt-2 hidden rounded-md border border-[#f5ebe1] bg-[#fffdf9] p-2 text-[11px] font-semibold text-[#647067] group-hover:block">
-                  <p className="line-clamp-2 leading-relaxed">{item.preview_text || "暂无摘要"}</p>
-                  <div className="mt-2 space-y-1">
-                    {cards.slice(0, 3).map((card) => (
-                      <p className="line-clamp-1 rounded bg-white px-2 py-1 font-bold text-[#bc5f4d]" key={card.id}>
-                        {card.front}
-                      </p>
-                    ))}
-                    {isLoading ? <p className="text-[#8a938c]">正在加载预览...</p> : null}
-                  </div>
+                <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] font-black text-[#647067]">
+                  <span className="rounded bg-[#f8f5ee] px-2 py-1.5">大纲 {itemOutlines.length}</span>
+                  <span className="rounded bg-[#fffaf5] px-2 py-1.5 text-[#bc5f4d]">待复习 {item.due_count ?? 0}</span>
                 </div>
 
-                {/* 内部树下闪卡，整行均可拖动 */}
+                {/* 内部树下大纲，整行均可拖动 */}
                 {isExpanded && !isLoading && (
                   <div className="mt-2 max-h-[48vh] space-y-1.5 overflow-y-auto border-l border-dashed border-[#d9d2c3] pl-3 pr-1 animate-fadeIn" style={{ scrollbarGutter: "stable" }}>
-                    {cards.length === 0 ? (
-                      <div className="text-[10px] text-[#8a938c] py-1 pl-1">
-                        无可用闪卡
+                    {itemOutlines.length === 0 ? (
+                      <div className="text-xs text-[#8a938c] py-1 pl-1">
+                        暂无可用大纲，拖入整本笔记即可
                       </div>
                     ) : (
-                      cards.map((card) => (
+                      itemOutlines.map((outline) => (
                         <WholeRowDraggableWrapper
-                          key={card.id}
-                          title={`💡 复习: ${card.front}`}
+                          key={outline.id}
+                          title={outline.title}
                           type="srs_review"
                           itemId={item.id}
+                          knowledgeRefType="outline"
+                          knowledgeRefId={outline.id}
                           onDropToCalendar={onDropToCalendar}
                           updateDropPreview={updateDropPreview}
                         >
                           <div className="flex items-center justify-between w-full bg-[#fffaf5] border border-[#f5ebe1] rounded p-1.5 group/card cursor-grab active:cursor-grabbing hover:border-[#bc5f4d]/30 transition-all">
                             <div className="min-w-0 flex-1">
                               <p className="text-[11px] font-bold truncate text-[#bc5f4d]">
-                                💡 {card.front}
+                                <span className="flex items-center gap-1.5">
+                                  <SrsIcon size={11} className="shrink-0" /> H{outline.level} {outline.title}
+                                </span>
                               </p>
+                              <p className="mt-0.5 text-[10px] font-semibold text-[#8a938c]">卡片 {outline.card_count ?? 0}</p>
                             </div>
                             <GripVertical size={12} className="text-[#8a938c]/30 group-hover/card:text-[#8a938c] transition-colors shrink-0" />
                           </div>
@@ -1624,6 +1724,27 @@ function KnowledgePool({
           })}
         </div>
       )}
+      {selectedItem ? (
+        <div className="fixed inset-0 z-[95] bg-[#101410]/20 backdrop-blur-xs" onClick={() => setSelectedItem(null)}>
+          <div
+            className="absolute left-4 top-24 w-[360px] rounded-xl border border-[#d9d2c3] bg-white p-4 text-[#23352d] shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button className="absolute right-3 top-3 text-[#8a938c] hover:text-[#435047]" onClick={() => setSelectedItem(null)} type="button">
+              <X size={16} />
+            </button>
+            <h3 className="pr-6 text-base font-black">{selectedItem.title || "未命名笔记本"}</h3>
+            <p className="mt-2 text-sm font-semibold leading-relaxed text-[#647067]">
+              <InlineMarkdown text={selectedItem.preview_text} fallback="暂无摘要" />
+            </p>
+            <div className="mt-3 grid grid-cols-3 gap-2 text-xs font-bold">
+              <span className="rounded bg-[#f8f5ee] px-2 py-2">大纲 {outlinesByItem.get(selectedItem.id)?.length ?? 0}</span>
+              <span className="rounded bg-[#f8f5ee] px-2 py-2">卡片 {selectedItem.card_count ?? 0}</span>
+              <span className="rounded bg-[#fffaf5] px-2 py-2 text-[#bc5f4d]">待复习 {selectedItem.due_count ?? 0}</span>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1633,6 +1754,8 @@ function WholeRowDraggableWrapper({
   title,
   type,
   itemId,
+  knowledgeRefType,
+  knowledgeRefId,
   onDropToCalendar,
   updateDropPreview,
   children,
@@ -1640,12 +1763,16 @@ function WholeRowDraggableWrapper({
   title: string;
   type: ScheduleType;
   itemId: string;
+  knowledgeRefType?: "item" | "outline";
+  knowledgeRefId?: string;
   onDropToCalendar: (
     title: string,
     type: ScheduleType,
     slot: DropSlot,
     itemId?: string | null,
     cardId?: string,
+    knowledgeRefType?: "item" | "outline",
+    knowledgeRefId?: string,
   ) => Promise<void>;
   updateDropPreview: (slot: DropSlot | null) => void;
   children: ReactNode;
@@ -1685,6 +1812,7 @@ function WholeRowDraggableWrapper({
 
       if (!moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
         moved = true;
+        document.body.classList.add("is-dragging");
         
         ghost = element.cloneNode(true) as HTMLElement;
         const rect = element.getBoundingClientRect();
@@ -1727,6 +1855,7 @@ function WholeRowDraggableWrapper({
     };
 
     const onPointerUp = async (upEvent: PointerEvent) => {
+      document.body.classList.remove("is-dragging");
       element.releasePointerCapture(event.pointerId);
       if (rafId) cancelAnimationFrame(rafId);
       updateDropPreview(null);
@@ -1744,7 +1873,7 @@ function WholeRowDraggableWrapper({
 
       const drop = getCalendarDrop(upEvent);
       if (!drop) return;
-      await onDropToCalendar(title, type, drop, itemId);
+      await onDropToCalendar(title, type, drop, itemId, undefined, knowledgeRefType, knowledgeRefId);
     };
 
     window.addEventListener("pointermove", onPointerMove);
@@ -1773,6 +1902,7 @@ function PoolCard({
   onReorderTasks,
   isSwapping,
   onConfirmDelete,
+  onCompleteTask,
   innerRef,
   onOpenRoutineEditor,
 }: {
@@ -1790,6 +1920,7 @@ function PoolCard({
   onReorderTasks: (draggedId: string, hoveredId: string) => void;
   isSwapping?: boolean;
   onConfirmDelete?: (id: string, title: string) => void;
+  onCompleteTask?: (id: string) => void;
   innerRef?: (el: HTMLDivElement | null) => void;
   onOpenRoutineEditor?: (item: RoutineItem & { itemId?: string | null }, rect?: DOMRect) => void;
 }) {
@@ -1829,6 +1960,9 @@ function PoolCard({
     if (target.tagName === "INPUT") {
       return;
     }
+    if (target.closest("[data-task-complete]")) {
+      return;
+    }
 
     const element = cardRef.current;
     if (!element) return;
@@ -1859,6 +1993,7 @@ function PoolCard({
 
       if (!moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
         moved = true;
+        document.body.classList.add("is-dragging");
         // 创建幽灵克隆节点，完美对齐日程卡片的外观进行高保真 HSL 渲染
         ghost = element.cloneNode(true) as HTMLElement;
         const rect = element.getBoundingClientRect();
@@ -1878,16 +2013,6 @@ function PoolCard({
           `transition: none`,
           `will-change: transform`,
           `border-radius: 6px`,
-          `background-color: #f0f6f4`,
-          `border-left: 3.5px solid #2f6f73`,
-          `border-top: 1px solid rgba(217, 210, 195, 0.3)`,
-          `border-right: 1px solid rgba(217, 210, 195, 0.3)`,
-          `border-bottom: 1px solid rgba(217, 210, 195, 0.3)`,
-          `padding: 6px 8px`,
-          `color: #1f3730`,
-          `font-weight: bold`,
-          `font-size: 11px`,
-          `line-height: 1.25`,
         ].join(';');
         document.body.appendChild(ghost);
 
@@ -1922,6 +2047,7 @@ function PoolCard({
     };
 
     const onPointerUp = async (upEvent: PointerEvent) => {
+      document.body.classList.remove("is-dragging");
       element.releasePointerCapture(event.pointerId);
       if (rafId) cancelAnimationFrame(rafId);
       updateDropPreview(null);
@@ -1988,7 +2114,30 @@ function PoolCard({
             {item.title}
           </span>
         )}
+        <button
+          className="grid size-7 shrink-0 place-items-center rounded-md border border-[#c7d9d2] bg-white/80 text-[#2f6f73] opacity-0 transition group-hover:opacity-100 hover:bg-[#e6f4ea]"
+          data-task-complete="true"
+          onClick={(event) => {
+            event.stopPropagation();
+            onCompleteTask?.(item.id);
+          }}
+          title="快速完成任务"
+          type="button"
+        >
+          <Check size={14} strokeWidth={3} />
+        </button>
       </div>
+      <div className="mt-2 flex items-center gap-2">
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/80">
+          <div className="h-full rounded-full bg-[#2f6f73]" style={{ width: `${item.progress ?? 0}%` }} />
+        </div>
+        <span className="text-[10px] font-black text-[#647067]">{item.progress ?? 0}%</span>
+      </div>
+      {item.totalSubtasks ? (
+        <p className="mt-1 text-[10px] font-semibold text-[#647067]">
+          子任务 {item.completedSubtasks ?? 0}/{item.totalSubtasks}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -2137,6 +2286,7 @@ function ScheduleBlock({
 
       if (!moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
         moved = true;
+        document.body.classList.add("is-dragging");
         // 创建幽灵克隆节点挂到 body，避免 overflow:hidden 裁剪产生鬼影
         ghost = element.cloneNode(true) as HTMLElement;
         const rect = element.getBoundingClientRect();
@@ -2174,6 +2324,7 @@ function ScheduleBlock({
     };
 
     const onPointerUp = async (upEvent: PointerEvent) => {
+      document.body.classList.remove("is-dragging");
       element.releasePointerCapture(event.pointerId);
       if (rafId) cancelAnimationFrame(rafId);
       updateDropPreview(null);
@@ -2291,7 +2442,10 @@ function ScheduleBlock({
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#d97706] opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#d97706]"></span>
               </span>
-              <span>{isSrs ? "💡 复习卡片" : "📅 日常排程"}</span>
+              <span className="flex items-center gap-1.5">
+                {isSrs ? <SrsIcon size={15} className="text-[#bc5f4d]" /> : <TaskIcon size={15} className="text-[#2f6f73]" />}
+                <span>{isSrs ? "复习卡片" : "日常排程"}</span>
+              </span>
             </div>
             {isCompleted && (
               <span className="text-[9px] px-1 py-0.5 rounded bg-green-500/20 text-green-400 font-bold leading-none">
@@ -2301,7 +2455,7 @@ function ScheduleBlock({
           </div>
           <div className="break-all font-semibold text-[#fbfaf7] text-xs leading-normal">{schedule.title}</div>
           <div className="mt-2 text-[#fbfaf7]/65 flex items-center gap-1">
-            <span className="text-[#d97706]">⏱️</span>
+            <Clock size={12} className="text-[#d97706]" />
             <span className="font-semibold text-[#fffdf9]/90 tabular-nums">
               {formatTime(schedule.start_time)} – {formatTime(schedule.end_time)}
             </span>
@@ -2556,8 +2710,8 @@ function ScheduleEditorModal({
                   onChange={(e) => setType(e.target.value as ScheduleType)}
                   value={type}
                 >
-                  <option value="normal">📅 日常待办</option>
-                  <option value="srs_review">💡 SRS复习</option>
+                  <option value="normal">日常待办</option>
+                  <option value="srs_review">SRS复习</option>
                 </select>
               </div>
               {!isRoutineMode && (
@@ -2568,8 +2722,8 @@ function ScheduleEditorModal({
                     onChange={(e) => setStatus(e.target.value as ScheduleStatus)}
                     value={status}
                   >
-                    <option value="pending">⏳ 进行中/待办</option>
-                    <option value="completed">✓ 已打勾/完成</option>
+                    <option value="pending">进行中/待办</option>
+                    <option value="completed">已完成</option>
                   </select>
                 </div>
               )}
@@ -2578,7 +2732,7 @@ function ScheduleEditorModal({
             {/* Knowledge Link */}
             <div>
               <label className="block mb-1 text-[#647067] flex items-center gap-1 font-semibold">
-                <FolderHeart size={13} className="text-[#bc5f4d]" /> Knowledge Link (知识库绑定)
+                <FolderHeart size={15} className="text-[#bc5f4d]" /> Knowledge Link (知识库绑定)
               </label>
               <select
                 className={elementClassName}
@@ -2588,7 +2742,7 @@ function ScheduleEditorModal({
                 <option value="">-- 未关联知识笔记 --</option>
                 {safeDbItems.map((it) => (
                   <option key={it.id} value={it.id}>
-                    📝 {it.title || "未命名卡片"}
+                    {it.title || "未命名卡片"}
                   </option>
                 ))}
               </select>
@@ -2623,7 +2777,7 @@ function ScheduleEditorModal({
               <div className="bg-[#fbfaf7] border border-[#e5ded1] rounded-md p-2.5 text-[#647067] flex justify-between items-center text-[10px] font-semibold shadow-inner">
                 <span>专注资产沉淀</span>
                 <span className="font-bold text-[#2f6f73]">
-                  🍅 已累积专注：{(schedule.focus_duration / 60).toFixed(1)} 分钟 ({schedule.focus_duration} 秒)
+                  <PomodoroIcon size={12} className="inline mr-1" /> 已累积专注：{(schedule.focus_duration / 60).toFixed(1)} 分钟 ({schedule.focus_duration} 秒)
                 </span>
               </div>
             )}
@@ -2713,6 +2867,9 @@ async function persistScheduleTime(
   saveSchedule: (input: {
     id?: string | null;
     item_id?: string | null;
+    task_id?: string | null;
+    knowledge_ref_type?: "item" | "outline" | null;
+    knowledge_ref_id?: string | null;
     title: string;
     start_time: number;
     end_time: number;
@@ -2723,6 +2880,9 @@ async function persistScheduleTime(
   await saveSchedule({
     id: schedule.id,
     item_id: schedule.item_id,
+    task_id: schedule.task_id,
+    knowledge_ref_type: schedule.knowledge_ref_type,
+    knowledge_ref_id: schedule.knowledge_ref_id,
     title: schedule.title,
     type: schedule.type,
     status: schedule.status,

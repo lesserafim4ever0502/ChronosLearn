@@ -1,10 +1,58 @@
 # Change Tracking
 
-Timestamp: 2026-06-01 14:34:13 CST (UTC+08:00)
-
-Realtime source checked: web time lookup for UTC+08:00 reporting Jun 1, 2026, 2:34:13 PM.
+Timestamp: 2026-06-01 23:28:50 CST (UTC+08:00)
 
 ## Metrics Only
+
+- `src/components/CalendarGrid.tsx`: L1-2978 -> L1-2996, +40 -35
+- `CHANGELOG.md`: L1-165 -> L1-173, +8 -0
+- `CHANGE_TRACKING.md`: L1-13 -> L1-25, +12 -2
+
+---
+
+# Change Tracking
+
+Timestamp: 2026-06-01 22:12:00 CST (UTC+08:00)
+
+## Metrics Only
+
+- `src-tauri/tauri.conf.json`: L1-41 -> L1-42, +2 -1
+- `src/components/CalendarGrid.tsx`: L1-2976 -> L1-2978, +3 -2
+- `src/App.tsx`: L1-568 -> L1-568, +2 -2
+- `src/components/CalendarGrid.tsx`: L1-2971 -> L1-2976, +14 -9
+- `CHANGELOG.md`: L1-159 -> L1-165, +12 -2
+- `CHANGE_TRACKING.md`: L1-83 -> L1-95, +13 -2
+
+---
+
+# Change Tracking
+
+Timestamp: 2026-06-01 21:32:36 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00 reporting Jun 1, 2026, 9:32:36 PM.
+
+## Metrics Only
+
+- `src-tauri/src/parser.rs`: L1-248 -> L1-351, +104 -1
+- `src-tauri/src/database.rs`: L1-960 -> L1-1303, +423 -80
+- `src-tauri/src/lib.rs`: L1-50 -> L1-54, +4 -0
+- `src-tauri/tauri.conf.json`: L1-37 -> L1-40, +5 -4
+- `src/utils/tauriBridge.ts`: L1-427 -> L1-561, +134 -0
+- `src/store/useChronosStore.ts`: L1-247 -> L1-289, +43 -1
+- `src/App.tsx`: L1-385 -> L1-556, +177 -6
+- `src/components/CalendarGrid.tsx`: L1-2843 -> L1-2969, +244 -115
+- `src/components/CardReviewSession.tsx`: L1-399 -> L1-359, +51 -41
+- `src/components/WhiteboardCanvas.tsx`: L1-398 -> L1-477, +88 -10
+- `CHANGELOG.md`: L1-137 -> L1-156, +29 -0
+- `CHANGE_TRACKING.md`: L1-67 -> L1-82, +23 -2
+- `*.bak` workspace backup files: 6 files -> removed, generated backup residue removed
+
+- `src/components/InlineMarkdown.tsx`: new file -> L1-63, +63 -0
+- `src/components/CardReviewSession.tsx`: L1-349 -> L1-399, +91 -41
+- `src/components/WhiteboardCanvas.tsx`: L1-399 -> L1-398, +3 -4
+- `src/components/CalendarGrid.tsx`: L1-2840 -> L1-2843, +4 -1
+- `CHANGELOG.md`: L1-129 -> L1-137, +8 -0
+- `CHANGE_TRACKING.md`: L1-61 -> L1-67, +8 -2
 
 - `package.json`: L1-25 -> L1-31, +9 -3
 - `package-lock.json`: new file -> L1-3016, +3016 -0

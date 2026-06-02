@@ -42,6 +42,10 @@ pub fn run() {
             database::save_whiteboard_edges,
             database::complete_schedule_focus,
             database::list_flashcards_by_item,
+            database::list_tasks,
+            database::upsert_task,
+            database::complete_task,
+            database::delete_task,
             fsrs_engine::calculate_card_fsrs,
             parser::scan_markdown_cards
         ])

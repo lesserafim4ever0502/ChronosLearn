@@ -6,6 +6,9 @@ export type ScheduleType = "normal" | "srs_review";
 export interface Schedule {
   id: string;
   item_id: string | null;
+  task_id?: string | null;
+  knowledge_ref_type?: "item" | "outline" | null;
+  knowledge_ref_id?: string | null;
   title: string;
   start_time: number;
   end_time: number;
@@ -18,6 +21,9 @@ export interface Schedule {
 export interface ScheduleInput {
   id?: string | null;
   item_id?: string | null;
+  task_id?: string | null;
+  knowledge_ref_type?: "item" | "outline" | null;
+  knowledge_ref_id?: string | null;
   title: string;
   start_time: number;
   end_time: number;
@@ -29,6 +35,7 @@ export interface ScheduleInput {
 export interface Flashcard {
   id: string;
   item_id: string;
+  outline_id?: string | null;
   front: string;
   back: string;
   state: number;
@@ -54,6 +61,29 @@ export interface SyncSummary {
   updated: number;
   removed: number;
   items: SyncItemSummary[];
+}
+
+export interface Task {
+  id: string;
+  parent_id: string | null;
+  title: string;
+  status: ScheduleStatus;
+  progress: number;
+  completed_subtasks: number;
+  total_subtasks: number;
+  order_index: number;
+  archived_at: number | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface TaskInput {
+  id?: string | null;
+  parent_id?: string | null;
+  title: string;
+  status?: ScheduleStatus;
+  order_index?: number;
+  archived_at?: number | null;
 }
 
 export interface FsrsInput {
@@ -86,11 +116,28 @@ export interface WhiteboardItem {
   y?: number | null;
 }
 
+export interface NotebookOutlineNode {
+  id: string;
+  item_id: string;
+  parent_id?: string | null;
+  level: number;
+  title: string;
+  preview_text?: string | null;
+  sort_order: number;
+  card_count?: number;
+  due_count?: number;
+  x?: number | null;
+  y?: number | null;
+}
+
 export interface WhiteboardSchedule {
   id: string;
   title: string;
   type: string;
   item_id?: string | null;
+  task_id?: string | null;
+  knowledge_ref_type?: "item" | "outline" | null;
+  knowledge_ref_id?: string | null;
   start_time?: number;
   end_time?: number;
   status?: ScheduleStatus;
@@ -107,12 +154,15 @@ export interface WhiteboardEdge {
 
 export interface WhiteboardData {
   items: WhiteboardItem[];
+  outlines: NotebookOutlineNode[];
+  tasks: Task[];
   schedules: WhiteboardSchedule[];
   edges: WhiteboardEdge[];
 }
 
 const mockSchedules: Schedule[] = [];
 const mockScheduleStorageKey = "chronoslearn.mockSchedules";
+const mockTaskStorageKey = "chronoslearn.mockTasks";
 const mockFlashcardStorageKey = "chronoslearn.mockFlashcards";
 const mockWhiteboardPositionStorageKey = "chronoslearn.mockWhiteboardPositions";
 const mockFlashcards: Flashcard[] = [];
@@ -146,6 +196,9 @@ export async function upsertSchedule(input: ScheduleInput): Promise<Schedule> {
   const fallback: Schedule = {
     id: input.id ?? crypto.randomUUID(),
     item_id: input.item_id ?? null,
+    task_id: input.task_id ?? existing?.task_id ?? null,
+    knowledge_ref_type: input.knowledge_ref_type ?? existing?.knowledge_ref_type ?? null,
+    knowledge_ref_id: input.knowledge_ref_id ?? existing?.knowledge_ref_id ?? null,
     title: input.title,
     start_time: input.start_time,
     end_time: input.end_time,
@@ -194,6 +247,57 @@ export async function scanAndSyncFlashcards(rootDir: string): Promise<SyncSummar
   return summary;
 }
 
+export async function listTasks(): Promise<Task[]> {
+  return withMock("list_tasks", {}, readMockTasks());
+}
+
+export async function upsertTask(input: TaskInput): Promise<Task> {
+  const existing = input.id ? readMockTasks().find((task) => task.id === input.id) : null;
+  const fallback: Task = {
+    id: input.id ?? crypto.randomUUID(),
+    parent_id: input.parent_id ?? null,
+    title: input.title,
+    status: input.status ?? existing?.status ?? "pending",
+    progress: input.status === "completed" ? 100 : (existing?.progress ?? 0),
+    completed_subtasks: existing?.completed_subtasks ?? 0,
+    total_subtasks: existing?.total_subtasks ?? 0,
+    order_index: input.order_index ?? existing?.order_index ?? 0,
+    archived_at: input.archived_at ?? existing?.archived_at ?? null,
+    created_at: existing?.created_at ?? Date.now(),
+    updated_at: Date.now(),
+  };
+  const saved = await withMock("upsert_task", { input }, fallback);
+  if (import.meta.env.DEV) {
+    writeMockTask(saved);
+  }
+  return saved;
+}
+
+export async function completeTask(id: string): Promise<Task[]> {
+  const fallback = readMockTasks().map((task) =>
+    task.id === id || task.parent_id === id
+      ? { ...task, status: "completed" as const, progress: 100, updated_at: Date.now() }
+      : task,
+  );
+  const tasks = await withMock("complete_task", { id }, fallback);
+  if (import.meta.env.DEV) {
+    window.localStorage.setItem(mockTaskStorageKey, JSON.stringify(tasks));
+  }
+  return tasks;
+}
+
+export async function deleteTask(id: string): Promise<Task[]> {
+  const tasks = await withMock(
+    "delete_task",
+    { id },
+    readMockTasks().filter((task) => task.id !== id && task.parent_id !== id),
+  );
+  if (import.meta.env.DEV) {
+    window.localStorage.setItem(mockTaskStorageKey, JSON.stringify(tasks));
+  }
+  return tasks;
+}
+
 export async function listDueFlashcards(): Promise<Flashcard[]> {
   return withMock(
     "list_due_flashcards",
@@ -220,11 +324,16 @@ export async function reviewFlashcard(id: string, rating: number): Promise<Flash
 export async function listWhiteboardData(): Promise<WhiteboardData> {
   const fallback: WhiteboardData = {
     items: [],
+    outlines: [],
+    tasks: readMockTasks(),
     schedules: readMockSchedules().map((schedule, index) => ({
       id: schedule.id,
       title: schedule.title,
       type: schedule.type,
       item_id: schedule.item_id,
+      task_id: schedule.task_id,
+      knowledge_ref_type: schedule.knowledge_ref_type,
+      knowledge_ref_id: schedule.knowledge_ref_id,
       start_time: schedule.start_time,
       end_time: schedule.end_time,
       status: schedule.status,
@@ -342,6 +451,25 @@ function writeMockSchedule(schedule: Schedule) {
   window.localStorage.setItem(mockScheduleStorageKey, JSON.stringify(next));
 }
 
+function readMockTasks() {
+  const stored = window.localStorage.getItem(mockTaskStorageKey);
+  if (!stored) return [] as Task[];
+
+  try {
+    return JSON.parse(stored) as Task[];
+  } catch {
+    return [];
+  }
+}
+
+function writeMockTask(task: Task) {
+  const tasks = readMockTasks();
+  const next = tasks.some((item) => item.id === task.id)
+    ? tasks.map((item) => (item.id === task.id ? task : item))
+    : [...tasks, task];
+  window.localStorage.setItem(mockTaskStorageKey, JSON.stringify(next));
+}
+
 function isLegacyMockFlashcard(card: Flashcard) {
   return (
     card.id.startsWith("mock-note#") ||
@@ -375,6 +503,7 @@ function createMissingFlashcardFallback(id: string): Flashcard {
   return {
     id,
     item_id: "missing",
+    outline_id: null,
     front: "",
     back: "",
     state: 0,
@@ -415,10 +544,15 @@ function applyMockWhiteboardPositions(data: WhiteboardData): WhiteboardData {
         const position = positionById.get(`item-${item.id}`);
         return position ? { ...item, x: position.x, y: position.y } : item;
       }),
+      outlines: data.outlines.map((outline) => {
+        const position = positionById.get(`outline-${outline.id}`);
+        return position ? { ...outline, x: position.x, y: position.y } : outline;
+      }),
       schedules: data.schedules.map((schedule) => {
         const position = positionById.get(`schedule-${schedule.id}`);
         return position ? { ...schedule, x: position.x, y: position.y } : schedule;
       }),
+      tasks: data.tasks,
       edges: data.edges,
     };
   } catch (err) {
