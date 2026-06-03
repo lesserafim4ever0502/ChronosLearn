@@ -135,14 +135,12 @@ const NightIcon = () => (
 );
 
 interface ScrollMemory {
-  left: number | null;
   top: number | null;
   mode: string | null;
   datesKey: string | null;
 }
 
 const globalScrollMemory: ScrollMemory = {
-  left: null,
   top: null,
   mode: null,
   datesKey: null,
@@ -160,7 +158,6 @@ export default function CalendarGrid({
   onStartFocus: (scheduleId: string) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const topScrollRef = useRef<HTMLDivElement | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
   
   const [mode, setMode] = useState<CalendarMode>(() =>
@@ -232,11 +229,9 @@ export default function CalendarGrid({
 
     const handleScroll = () => {
       const topVal = container.scrollTop;
-      const leftVal = container.scrollLeft;
       setScrollTop(topVal);
 
-      // 高频且实时保存当前水平和垂直滚动位置，确保切换视图后再切回来时能够毫秒级还原，消除一切抖动
-      globalScrollMemory.left = leftVal;
+      // 高频且实时保存当前垂直滚动位置，确保切换视图后再切回来时能够毫秒级还原，消除一切抖动
       globalScrollMemory.top = topVal;
       globalScrollMemory.mode = mode;
       globalScrollMemory.datesKey = visibleDates.map((d) => d.getTime()).join(",");
@@ -339,59 +334,24 @@ export default function CalendarGrid({
     if (!body) return;
 
     const datesKey = visibleDates.map((d) => d.getTime()).join(",");
-    let targetLeft: number | null = null;
     let targetTop: number | null = null;
 
     // 如果记忆中的模式和日期段与当前一致，同步瞬时恢复！
     if (globalScrollMemory.mode === mode && globalScrollMemory.datesKey === datesKey) {
-      if (globalScrollMemory.left !== null) {
-        targetLeft = globalScrollMemory.left;
-      }
       if (globalScrollMemory.top !== null) {
         targetTop = globalScrollMemory.top;
       }
     } else {
       // 否则，按初始默认定位：垂直对齐工作时段前2小时
       targetTop = getDefaultScrollTop();
-
-      // 周视图水平定位到“今天”列中央
-      if (mode === "week") {
-        const todayEl = body.querySelector('[data-today-header-column="true"]');
-        if (todayEl) {
-          const colLeft = (todayEl as HTMLElement).offsetLeft;
-          const colWidth = (todayEl as HTMLElement).offsetWidth;
-          const containerWidth = body.clientWidth;
-          const targetScrollLeft = colLeft - (containerWidth - colWidth) / 2;
-          targetLeft = Math.max(0, targetScrollLeft);
-        }
-      }
     }
 
     const applyScroll = () => {
       const container = scrollRef.current;
       if (!container) return;
 
-      let left = targetLeft;
       const top = targetTop;
 
-      // 如果水平定位目标仍为空（例如首次渲染时 DOM 节点还未生成，或 offsetLeft 计算不准），在此处尝试动态重新捕获定位
-      if (left === null && mode === "week") {
-        const todayEl = container.querySelector('[data-today-header-column="true"]');
-        if (todayEl && (todayEl as HTMLElement).offsetLeft !== 0) {
-          const colLeft = (todayEl as HTMLElement).offsetLeft;
-          const colWidth = (todayEl as HTMLElement).offsetWidth;
-          const containerWidth = container.clientWidth;
-          const targetScrollLeft = colLeft - (containerWidth - colWidth) / 2;
-          left = Math.max(0, targetScrollLeft);
-        }
-      }
-
-      if (left !== null) {
-        container.scrollLeft = left;
-        if (topScrollRef.current) {
-          topScrollRef.current.scrollLeft = left;
-        }
-      }
       if (top !== null) {
         container.scrollTop = top;
       }
@@ -403,7 +363,7 @@ export default function CalendarGrid({
     // 第二阶段：在帧渲染前再次尝试恢复，防御浏览器对动态加载子节点的 Clamping 夹取
     const rafId = requestAnimationFrame(applyScroll);
 
-    // 第三阶段：在极其微小的延迟（60ms）后做最终定位锁定，应对所有子组件完全挂载撑开后的真实 scrollWidth
+    // 第三阶段：在极其微小的延迟（60ms）后做最终定位锁定，应对所有子组件完全挂载撑开后的真实高度
     const timerId = setTimeout(applyScroll, 60);
 
     return () => {
@@ -413,31 +373,6 @@ export default function CalendarGrid({
   }, [mode, visibleDates]);
 
 
-
-  // 双向滚动条物理总宽度动态精确对齐，彻底排除 fr 弹性分栏产生的缩放阻尼偏差
-  useEffect(() => {
-    const body = scrollRef.current;
-    const top = topScrollRef.current;
-    if (!body || !top || mode !== "week") return;
-
-    const syncWidth = () => {
-      const innerDiv = top.firstElementChild as HTMLElement;
-      if (innerDiv) {
-        innerDiv.style.width = `${body.scrollWidth}px`;
-      }
-    };
-
-    syncWidth();
-    window.addEventListener("resize", syncWidth);
-
-    const observer = new MutationObserver(syncWidth);
-    observer.observe(body, { childList: true, subtree: true });
-
-    return () => {
-      window.removeEventListener("resize", syncWidth);
-      observer.disconnect();
-    };
-  }, [mode]);
 
   // ==================== 联通分量分栏并列核心布局算法 ====================
   const schedulePositions = useMemo(() => {
@@ -625,18 +560,6 @@ export default function CalendarGrid({
     await persistScheduleTime(schedule, start, end, saveSchedule);
   };
 
-  const syncHorizontalScroll = (source: "top" | "body") => {
-    const top = topScrollRef.current;
-    const body = scrollRef.current;
-    if (!top || !body) return;
-
-    if (source === "top") {
-      body.scrollLeft = top.scrollLeft;
-    } else {
-      top.scrollLeft = body.scrollLeft;
-    }
-  };
-
   const updateDropPreview = (slot: DropSlot | null, durationMinutes?: number) => {
     const preview = previewRef.current;
     if (!preview) return;
@@ -738,11 +661,6 @@ export default function CalendarGrid({
         .overflow-y-auto::-webkit-scrollbar-thumb:hover {
           background-color: rgba(35, 53, 45, 0.3) !important;
         }
-        .hide-horizontal-scrollbar::-webkit-scrollbar:horizontal {
-          display: none !important;
-          height: 0 !important;
-          width: 0 !important;
-        }
         @keyframes slideInLeft {
           from {
             transform: translate3d(-100%, 0, 0);
@@ -841,7 +759,7 @@ export default function CalendarGrid({
       </aside>
 
       {/* 日历主体 */}
-      <section className="flex min-w-0 flex-1 flex-col p-4 bg-[#fffdf9]">
+      <section className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden p-4 bg-[#fffdf9]">
         <div className="mb-3 grid grid-cols-1 gap-2 sm:flex sm:items-center sm:justify-between shrink-0">
           <div className="flex rounded-md border border-[#cfc7b6] bg-[#fffdf9] p-1 shadow-sm">
             <ModeButton
@@ -868,19 +786,10 @@ export default function CalendarGrid({
           </button>
         </div>
 
+        <div className="relative min-h-0 flex-1 overflow-hidden">
         <div
-          className="mb-2 h-4 overflow-x-auto overflow-y-hidden shrink-0"
-          onScroll={() => syncHorizontalScroll("top")}
-          ref={topScrollRef}
-          style={{ visibility: mode === "week" ? "visible" : "hidden" }}
-        >
-          <div style={{ height: 1, width: mode === "week" ? "100%" : calendarMinWidth || "100%" }} />
-        </div>
-
-        <div
-          className="min-h-0 flex-1 overflow-auto hide-horizontal-scrollbar"
+          className="h-full min-h-0 overflow-x-hidden overflow-y-auto"
           data-calendar-body-scroll="true"
-          onScroll={() => syncHorizontalScroll("body")}
           ref={scrollRef}
         >
           <div
@@ -1026,21 +935,6 @@ export default function CalendarGrid({
                   const isAbove = topOffset < scrollTop + headerHeight;
                   const isBelow = topOffset > scrollTop + viewportHeight;
 
-                  const scrollToNow = (event: React.MouseEvent) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    const container = scrollRef.current;
-                    if (!container) return;
-                    const vHeight = container.clientHeight || 800;
-                    container.scrollTo({
-                      top: topOffset - vHeight / 2,
-                      behavior: "smooth",
-                    });
-                  };
-
-                  const colWidth = 100 / visibleDates.length;
-                  const colLeft = todayIndex * colWidth;
-
                   return (
                     <>
                       {/* 1. 当前时间横向进度线：只有在视口范围内才显示，防止在视口外显示导致视觉混乱 */}
@@ -1057,30 +951,6 @@ export default function CalendarGrid({
                         </div>
                       )}
 
-                      {/* 2. 居中悬浮胶囊：当时间在视口上方或下方时显示，点击平滑滚动居中定位 */}
-                      {(isAbove || isBelow) && (
-                        <div
-                          className="sticky z-20 flex justify-center items-center pointer-events-auto"
-                          style={{
-                            top: "50%",
-                            marginLeft: `${colLeft}%`,
-                            width: `${colWidth}%`,
-                            height: 0,
-                          }}
-                        >
-                          <button
-                            onClick={scrollToNow}
-                            type="button"
-                            className="flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-black tracking-wide text-white bg-[#d97706] hover:bg-[#b45309] rounded-full shadow-lg hover:shadow-xl transition-all cursor-pointer transform -translate-y-1/2 hover:scale-105 active:scale-95 leading-none shrink-0 border border-white/25 select-none"
-                          >
-                            <span className="relative flex h-1.5 w-1.5">
-                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
-                              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-white"></span>
-                            </span>
-                            <span>{isAbove ? "▲ Now" : "▼ Now"}</span>
-                          </button>
-                        </div>
-                      )}
                     </>
                   );
                 })()}
@@ -1140,8 +1010,63 @@ export default function CalendarGrid({
                   />
                 ))}
               </div>
+              </div>
             </div>
           </div>
+          {isTodayVisible && (() => {
+            const todayIndex = visibleDates.findIndex(
+              (d) => startOfDay(d).getTime() === startOfDay(now).getTime()
+            );
+            if (todayIndex < 0) return null;
+
+            const topOffset = ((now.getHours() * 60 + now.getMinutes()) / 60) * hourHeight;
+            const headerHeight = 48;
+            const viewportHeight = scrollRef.current?.clientHeight || 800;
+            const isAbove = topOffset < scrollTop + headerHeight;
+            const isBelow = topOffset > scrollTop + viewportHeight;
+            if (!isAbove && !isBelow) return null;
+
+            const scrollToNow = (event: React.MouseEvent) => {
+              event.preventDefault();
+              event.stopPropagation();
+              const container = scrollRef.current;
+              if (!container) return;
+              const vHeight = container.clientHeight || 800;
+              container.scrollTo({
+                top: topOffset - vHeight / 2,
+                behavior: "smooth",
+              });
+            };
+
+            const colWidth = 100 / visibleDates.length;
+            const colLeft = todayIndex * colWidth;
+
+            return (
+              <div
+                className="pointer-events-none absolute left-16 right-0 top-1/2 z-30 h-0"
+              >
+                <div
+                  className="flex h-0 items-center justify-center"
+                  style={{
+                    marginLeft: `${colLeft}%`,
+                    width: `${colWidth}%`,
+                  }}
+                >
+                  <button
+                    onClick={scrollToNow}
+                    type="button"
+                    className="pointer-events-auto flex shrink-0 -translate-y-1/2 transform cursor-pointer select-none items-center gap-1.5 rounded-full border border-white/25 bg-[#d97706] px-3.5 py-1.5 text-[11px] font-black leading-none tracking-wide text-white shadow-lg transition-all hover:scale-105 hover:bg-[#b45309] hover:shadow-xl active:scale-95"
+                  >
+                    <span className="relative flex h-1.5 w-1.5">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75"></span>
+                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-white"></span>
+                    </span>
+                    <span>{isAbove ? "▲ Now" : "▼ Now"}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </section>
 

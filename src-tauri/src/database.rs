@@ -1025,6 +1025,7 @@ fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
     ensure_column(conn, "schedules", "knowledge_ref_id", "TEXT")?;
     ensure_column(conn, "flashcards", "outline_id", "TEXT REFERENCES notebook_outline_nodes(id) ON DELETE SET NULL")?;
     ensure_column(conn, "tasks", "manual_progress", "INTEGER NOT NULL DEFAULT 0")?;
+    ensure_column(conn, "notebook_outline_nodes", "updated_at", "INTEGER NOT NULL DEFAULT 0")?;
     Ok(())
 }
 
@@ -1217,6 +1218,48 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM pragma_table_info('tasks') WHERE name = 'manual_progress'", [], |row| row.get(0))
             .unwrap();
         assert_eq!(manual_progress_column_count, 1);
+        let outline_updated_at_column_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM pragma_table_info('notebook_outline_nodes') WHERE name = 'updated_at'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(outline_updated_at_column_count, 1);
+    }
+
+    #[test]
+    fn migrates_legacy_outline_nodes_updated_at_column() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "
+            CREATE TABLE items (
+                id TEXT PRIMARY KEY,
+                type TEXT NOT NULL,
+                customTitle TEXT,
+                previewText TEXT,
+                filePath TEXT UNIQUE,
+                tags TEXT,
+                status TEXT NOT NULL DEFAULT 'pending',
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL,
+                orderIndex INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE notebook_outline_nodes (
+                id TEXT PRIMARY KEY,
+                item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+                parent_id TEXT REFERENCES notebook_outline_nodes(id) ON DELETE CASCADE,
+                level INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                preview_text TEXT,
+                sort_order INTEGER NOT NULL
+            );
+            ",
+        )
+        .unwrap();
+
+        create_schema(&conn).unwrap();
+
+        let outline_updated_at_column_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM pragma_table_info('notebook_outline_nodes') WHERE name = 'updated_at'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(outline_updated_at_column_count, 1);
     }
 
     #[test]

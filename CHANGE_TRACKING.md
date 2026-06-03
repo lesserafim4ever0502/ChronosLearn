@@ -1,5 +1,29 @@
 # Change Tracking
 
+Timestamp: 2026-06-03 14:26:56 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `src/components/CalendarGrid.tsx`: L1-3131 -> L1-3131, +60 -135
+- `CHANGELOG.md`: L1-214 -> L1-214, +4 -0
+- `CHANGE_TRACKING.md`: L1-255 -> L1-267, +12 -0
+
+---
+
+Timestamp: 2026-06-03 14:06:14 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `src-tauri/src/database.rs`: L1-1405 -> L1-1405, +43 -0
+- `CHANGELOG.md`: L1-212 -> L1-212, +2 -0
+- `CHANGE_TRACKING.md`: L1-243 -> L1-251, +8 -0
+
+---
+
 Timestamp: 2026-06-03 13:55:53 CST (UTC+08:00)
 
 Realtime source checked: web time lookup for UTC+08:00, cross-checked with local system time.

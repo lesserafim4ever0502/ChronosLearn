@@ -108,6 +108,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- EN: Fixed the calendar body so horizontal scrollbars are fully disabled, vertical scrolling remains available, and the Now capsule renders from a stable overlay layer.
+- ZH: 修复日历主体横向滚动条闪现问题：彻底禁用横向滚动、保留纵向滚动，并将 Now 胶囊移到稳定覆盖层显示。
+- EN: Fixed notebook mirror sync on legacy databases by migrating the missing `notebook_outline_nodes.updated_at` column before outline refresh writes.
+- ZH: 修复旧数据库执行 notebook 镜像同步失败的问题：写入大纲刷新前会自动迁移缺失的 `notebook_outline_nodes.updated_at` 列。
 - EN: Fixed notebook mirror sync path resolution in the desktop app by trying current working directory, parent directory, Tauri manifest directory, and project root before reporting a missing scan root.
 - ZH: 修复桌面端 notebook 镜像同步路径解析：报错前会依次尝试当前工作目录、父目录、Tauri manifest 目录和项目根目录。
 - EN: Fixed the task properties editor so anchored popovers clamp to the visible app area and keep the action buttons reachable when the task form grows.
