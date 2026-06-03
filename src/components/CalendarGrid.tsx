@@ -627,7 +627,7 @@ export default function CalendarGrid({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 overflow-hidden">
+    <div className="flex h-full min-h-0 w-full flex-1 overflow-hidden">
       {/* 物理实时响应超窄日程卡片拖动的样式控制 */}
       <style dangerouslySetInnerHTML={{ __html: `
         .schedule-block-btn[data-short="true"] .time-row {
@@ -683,6 +683,29 @@ export default function CalendarGrid({
         }
         body.is-dragging .mobile-drawer-panel {
           pointer-events: none !important;
+        }
+        .calendar-scroll-body {
+          overflow-x: hidden !important;
+          overflow-y: scroll !important;
+          scrollbar-gutter: stable;
+        }
+        .calendar-scroll-body::-webkit-scrollbar {
+          display: block !important;
+          width: 10px !important;
+          height: 0 !important;
+        }
+        .calendar-scroll-body::-webkit-scrollbar-track {
+          background: rgba(217, 210, 195, 0.18) !important;
+          border-radius: 9999px !important;
+        }
+        .calendar-scroll-body::-webkit-scrollbar-thumb {
+          background-color: rgba(35, 53, 45, 0.32) !important;
+          border: 2px solid rgba(255, 253, 249, 0.9) !important;
+          border-radius: 9999px !important;
+          background-clip: padding-box !important;
+        }
+        .calendar-scroll-body::-webkit-scrollbar-thumb:hover {
+          background-color: rgba(35, 53, 45, 0.52) !important;
         }
       `}} />
       {/* 左侧任务池 */}
@@ -788,7 +811,7 @@ export default function CalendarGrid({
 
         <div className="relative min-h-0 flex-1 overflow-hidden">
         <div
-          className="h-full min-h-0 overflow-x-hidden overflow-y-auto"
+          className="calendar-scroll-body h-full min-h-0"
           data-calendar-body-scroll="true"
           ref={scrollRef}
         >

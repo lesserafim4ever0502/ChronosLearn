@@ -70,6 +70,12 @@ button {
   contain: layout paint;
 }
 
+.workspace-view-calendar {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
 .workspace-view-review,
 .workspace-view-whiteboard {
   transform: translate3d(0, 0, 0);

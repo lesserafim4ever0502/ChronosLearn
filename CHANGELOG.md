@@ -108,6 +108,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- EN: Fixed the calendar vertical scrolling boundary by making the calendar workspace a full-height flex container and forcing the time-axis body to keep a visible vertical scrollbar.
+- ZH: 修复日历竖向滚动边界：将日历工作区设为完整高度 flex 容器，并强制时间刻度主体保留可见竖向滚动条。
 - EN: Fixed the calendar body so horizontal scrollbars are fully disabled, vertical scrolling remains available, and the Now capsule renders from a stable overlay layer.
 - ZH: 修复日历主体横向滚动条闪现问题：彻底禁用横向滚动、保留纵向滚动，并将 Now 胶囊移到稳定覆盖层显示。
 - EN: Fixed notebook mirror sync on legacy databases by migrating the missing `notebook_outline_nodes.updated_at` column before outline refresh writes.
