@@ -1,5 +1,56 @@
 # Change Tracking
 
+Timestamp: 2026-06-03 13:55:53 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `src-tauri/src/parser.rs`: L1-348 -> L1-379, +31 -3
+- `src/components/CardReviewSession.tsx`: L1-386 -> L1-411, +37 -12
+- `CHANGELOG.md`: L1-206 -> L1-210, +4 -0
+- `CHANGE_TRACKING.md`: L1-230 -> L1-242, +12 -0
+
+---
+
+Timestamp: 2026-06-03 13:41:16 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `src/components/CalendarGrid.tsx`: L1-3199 -> L1-3206, +235 -52
+- `CHANGELOG.md`: L1-204 -> L1-206, +2 -0
+- `CHANGE_TRACKING.md`: L1-218 -> L1-228, +10 -0
+
+---
+
+Timestamp: 2026-06-03 13:32:48 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `src/components/CalendarGrid.tsx`: L1-3075 -> L1-3199, +222 -46
+- `CHANGELOG.md`: L1-202 -> L1-204, +2 -0
+- `CHANGE_TRACKING.md`: L1-206 -> L1-216, +10 -0
+
+---
+
+Timestamp: 2026-06-03 12:39:03 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `src-tauri/src/database.rs`: L1-1304 -> L1-1362, +70 -12
+- `src/components/CalendarGrid.tsx`: L1-3023 -> L1-3075, +84 -32
+- `src/utils/tauriBridge.ts`: L1-561 -> L1-590, +37 -8
+- `CHANGELOG.md`: L1-196 -> L1-202, +6 -0
+- `CHANGE_TRACKING.md`: L1-192 -> L1-206, +14 -0
+
+---
+
 Timestamp: 2026-06-02 11:15:11 CST (UTC+08:00)
 
 Realtime source checked: web time lookup for UTC+08:00, cross-checked with local system time.

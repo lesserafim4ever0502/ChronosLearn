@@ -63,6 +63,7 @@ pub struct Task {
     pub title: String,
     pub status: String,
     pub progress: i64,
+    pub manual_progress: i64,
     pub completed_subtasks: i64,
     pub total_subtasks: i64,
     pub order_index: i64,
@@ -77,6 +78,7 @@ pub struct TaskInput {
     pub parent_id: Option<String>,
     pub title: String,
     pub status: Option<String>,
+    pub manual_progress: Option<i64>,
     pub order_index: Option<i64>,
     pub archived_at: Option<i64>,
 }
@@ -784,13 +786,19 @@ pub fn upsert_task(input: TaskInput, state: State<'_, AppState>) -> Result<Task,
         .query_row("SELECT created_at FROM tasks WHERE id = ?1", params![id], |row| row.get::<_, i64>(0))
         .unwrap_or(now);
 
+    let existing_manual_progress = conn
+        .query_row("SELECT manual_progress FROM tasks WHERE id = ?1", params![id], |row| row.get::<_, i64>(0))
+        .unwrap_or(0);
+    let manual_progress = input.manual_progress.unwrap_or(existing_manual_progress).clamp(0, 100);
+
     conn.execute(
-        "INSERT INTO tasks (id, parent_id, title, status, order_index, archived_at, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+        "INSERT INTO tasks (id, parent_id, title, status, manual_progress, order_index, archived_at, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          ON CONFLICT(id) DO UPDATE SET
             parent_id = excluded.parent_id,
             title = excluded.title,
             status = excluded.status,
+            manual_progress = excluded.manual_progress,
             order_index = excluded.order_index,
             archived_at = excluded.archived_at,
             updated_at = excluded.updated_at",
@@ -799,6 +807,7 @@ pub fn upsert_task(input: TaskInput, state: State<'_, AppState>) -> Result<Task,
             input.parent_id,
             title,
             input.status.unwrap_or_else(|| "pending".to_string()),
+            manual_progress,
             input.order_index.unwrap_or(0),
             input.archived_at,
             existing_created_at,
@@ -824,7 +833,7 @@ pub fn complete_task(id: String, state: State<'_, AppState>) -> Result<Vec<Task>
             SELECT tasks.id FROM tasks JOIN descendants ON tasks.parent_id = descendants.id
          )
          UPDATE tasks
-         SET status = 'completed', updated_at = ?2
+         SET status = 'completed', manual_progress = 100, updated_at = ?2
          WHERE id IN (SELECT id FROM descendants)",
         params![id, now],
     ).map_err(|error| error.to_string())?;
@@ -958,6 +967,7 @@ fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
             parent_id TEXT REFERENCES tasks(id) ON DELETE CASCADE,
             title TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'pending',
+            manual_progress INTEGER NOT NULL DEFAULT 0,
             order_index INTEGER NOT NULL DEFAULT 0,
             archived_at INTEGER,
             created_at INTEGER NOT NULL,
@@ -1014,6 +1024,7 @@ fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
     ensure_column(conn, "schedules", "knowledge_ref_type", "TEXT")?;
     ensure_column(conn, "schedules", "knowledge_ref_id", "TEXT")?;
     ensure_column(conn, "flashcards", "outline_id", "TEXT REFERENCES notebook_outline_nodes(id) ON DELETE SET NULL")?;
+    ensure_column(conn, "tasks", "manual_progress", "INTEGER NOT NULL DEFAULT 0")?;
     Ok(())
 }
 
@@ -1104,25 +1115,26 @@ fn get_task_by_id(conn: &Connection, id: &str) -> rusqlite::Result<Task> {
 
 pub fn query_tasks(conn: &Connection) -> rusqlite::Result<Vec<Task>> {
     let mut statement = conn.prepare(
-        "SELECT t.id, t.parent_id, t.title, t.status, t.order_index, t.archived_at, t.created_at, t.updated_at,
+        "SELECT t.id, t.parent_id, t.title, t.status, t.manual_progress, t.order_index, t.archived_at, t.created_at, t.updated_at,
                 COUNT(c.id) AS total_subtasks,
                 SUM(CASE WHEN c.status = 'completed' THEN 1 ELSE 0 END) AS completed_subtasks
          FROM tasks t
          LEFT JOIN tasks c ON c.parent_id = t.id
-         GROUP BY t.id, t.parent_id, t.title, t.status, t.order_index, t.archived_at, t.created_at, t.updated_at
+         GROUP BY t.id, t.parent_id, t.title, t.status, t.manual_progress, t.order_index, t.archived_at, t.created_at, t.updated_at
          ORDER BY t.parent_id IS NOT NULL, t.order_index ASC, t.created_at ASC",
     )?;
 
     let rows = statement.query_map([], |row| {
         let status: String = row.get(3)?;
-        let total_subtasks: i64 = row.get(8)?;
-        let completed_subtasks: i64 = row.get::<_, Option<i64>>(9)?.unwrap_or(0);
+        let manual_progress: i64 = row.get::<_, i64>(4)?.clamp(0, 100);
+        let total_subtasks: i64 = row.get(9)?;
+        let completed_subtasks: i64 = row.get::<_, Option<i64>>(10)?.unwrap_or(0);
         let progress = if total_subtasks > 0 {
             (completed_subtasks * 100) / total_subtasks
         } else if status == "completed" {
             100
         } else {
-            0
+            manual_progress
         };
         Ok(Task {
             id: row.get(0)?,
@@ -1130,12 +1142,13 @@ pub fn query_tasks(conn: &Connection) -> rusqlite::Result<Vec<Task>> {
             title: row.get(2)?,
             status,
             progress,
+            manual_progress,
             completed_subtasks,
             total_subtasks,
-            order_index: row.get(4)?,
-            archived_at: row.get(5)?,
-            created_at: row.get(6)?,
-            updated_at: row.get(7)?,
+            order_index: row.get(5)?,
+            archived_at: row.get(6)?,
+            created_at: row.get(7)?,
+            updated_at: row.get(8)?,
         })
     })?;
 
@@ -1200,6 +1213,10 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM pragma_table_info('flashcards') WHERE name = 'outline_id'", [], |row| row.get(0))
             .unwrap();
         assert_eq!(outline_column_count, 1);
+        let manual_progress_column_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM pragma_table_info('tasks') WHERE name = 'manual_progress'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(manual_progress_column_count, 1);
     }
 
     #[test]
@@ -1229,6 +1246,47 @@ mod tests {
         ).unwrap();
         let parent = get_task_by_id(&conn, "parent").unwrap();
         assert_eq!(parent.progress, 100);
+    }
+
+    #[test]
+    fn leaf_task_progress_uses_manual_progress_until_completed() {
+        let temp = tempfile::tempdir().unwrap();
+        let conn = init_db(temp.path().to_str().unwrap()).unwrap();
+        let now = now_millis();
+        conn.execute(
+            "INSERT INTO tasks (id, parent_id, title, status, manual_progress, order_index, created_at, updated_at)
+             VALUES ('leaf', NULL, 'Leaf', 'pending', 65, 0, ?1, ?1)",
+            params![now],
+        ).unwrap();
+
+        let leaf = get_task_by_id(&conn, "leaf").unwrap();
+        assert_eq!(leaf.manual_progress, 65);
+        assert_eq!(leaf.progress, 65);
+
+        conn.execute("UPDATE tasks SET status = 'completed' WHERE id = 'leaf'", []).unwrap();
+        let leaf = get_task_by_id(&conn, "leaf").unwrap();
+        assert_eq!(leaf.progress, 100);
+    }
+
+    #[test]
+    fn parent_task_progress_ignores_manual_progress_when_subtasks_exist() {
+        let temp = tempfile::tempdir().unwrap();
+        let conn = init_db(temp.path().to_str().unwrap()).unwrap();
+        let now = now_millis();
+        conn.execute(
+            "INSERT INTO tasks (id, parent_id, title, status, manual_progress, order_index, created_at, updated_at)
+             VALUES ('parent', NULL, 'Parent', 'pending', 90, 0, ?1, ?1),
+                    ('child-a', 'parent', 'A', 'completed', 0, 0, ?1, ?1),
+                    ('child-b', 'parent', 'B', 'pending', 0, 1, ?1, ?1),
+                    ('child-c', 'parent', 'C', 'pending', 0, 2, ?1, ?1)",
+            params![now],
+        ).unwrap();
+
+        let parent = get_task_by_id(&conn, "parent").unwrap();
+        assert_eq!(parent.manual_progress, 90);
+        assert_eq!(parent.total_subtasks, 3);
+        assert_eq!(parent.completed_subtasks, 1);
+        assert_eq!(parent.progress, 33);
     }
 
     #[test]

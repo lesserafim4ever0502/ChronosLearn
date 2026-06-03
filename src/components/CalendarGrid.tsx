@@ -19,7 +19,7 @@ import {
 import { useChronosStore } from "../store/useChronosStore";
 import { Inbox, Clock } from "lucide-react";
 import { TaskIcon, PomodoroIcon, SrsIcon } from "./icons";
-import { Schedule, ScheduleStatus, ScheduleType, Flashcard, NotebookOutlineNode } from "../utils/tauriBridge";
+import { Schedule, ScheduleStatus, ScheduleType, Flashcard, NotebookOutlineNode, Task } from "../utils/tauriBridge";
 import InlineMarkdown from "./InlineMarkdown";
 
 type CalendarMode = "day" | "week";
@@ -39,6 +39,7 @@ interface RoutineItem {
   taskId?: string | null;
   parentId?: string | null;
   progress?: number;
+  manualProgress?: number;
   completedSubtasks?: number;
   totalSubtasks?: number;
   status?: ScheduleStatus;
@@ -56,6 +57,23 @@ interface KnowledgeItem {
 
 interface KnowledgeOutlineNode extends NotebookOutlineNode {
   item_title?: string | null;
+}
+
+function taskToRoutineItem(task: Task): RoutineItem {
+  return {
+    id: task.id,
+    title: task.title,
+    type: "normal",
+    count: 1,
+    accent: "bg-[#2f6f73]",
+    taskId: task.id,
+    parentId: task.parent_id,
+    progress: task.progress,
+    manualProgress: task.manual_progress,
+    completedSubtasks: task.completed_subtasks,
+    totalSubtasks: task.total_subtasks,
+    status: task.status,
+  };
 }
 
 const weekdayLabels = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -247,20 +265,22 @@ export default function CalendarGrid({
     );
     return tasks
       .filter((task) => !task.archived_at && !task.parent_id && !scheduledTaskIds.has(task.id))
-      .map((task) => ({
-        id: task.id,
-        title: task.title,
-        type: "normal" as const,
-        count: 1,
-        accent: "bg-[#2f6f73]",
-        taskId: task.id,
-        parentId: task.parent_id,
-        progress: task.progress,
-        completedSubtasks: task.completed_subtasks,
-        totalSubtasks: task.total_subtasks,
-        status: task.status,
-      }));
+      .map(taskToRoutineItem);
   }, [tasks, schedules]);
+
+  const routineSubtasksByParent = useMemo(() => {
+    const grouped = new Map<string, RoutineItem[]>();
+    tasks
+      .filter((task) => !task.archived_at && !!task.parent_id)
+      .forEach((task) => {
+        const parentId = task.parent_id;
+        if (!parentId) return;
+        const children = grouped.get(parentId) ?? [];
+        children.push(taskToRoutineItem(task));
+        grouped.set(parentId, children);
+      });
+    return grouped;
+  }, [tasks]);
 
   const [archivedTasks, setArchivedTasks] = useState<{ id: string; title: string; archivedAt: number }[]>(() => {
     const stored = window.localStorage.getItem("chronoslearn.archivedTasks");
@@ -643,6 +663,7 @@ export default function CalendarGrid({
       parent_id: task.parentId ?? null,
       title,
       status: task.status ?? "pending",
+      manual_progress: task.manualProgress ?? task.progress ?? 0,
       order_index: routineTasks.findIndex((item) => item.id === id),
     });
   };
@@ -1220,13 +1241,15 @@ export default function CalendarGrid({
             id: editingRoutine!.id,
             title: editingRoutine!.title,
             type: editingRoutine!.type,
-            status: "pending",
+            status: editingRoutine!.status ?? "pending",
             start_time: Date.now(),
             end_time: Date.now() + 1800000,
             item_id: editingRoutine!.itemId || null,
             focus_duration: 0,
             created_at: Date.now(),
           }}
+          routineTask={editingRoutine ?? undefined}
+          routineSubtasks={editingRoutine ? routineSubtasksByParent.get(editingRoutine.id) ?? [] : []}
           isRoutineMode={!!editingRoutine}
           anchorRect={editorAnchor}
           dbItems={dbItems}
@@ -1250,11 +1273,24 @@ export default function CalendarGrid({
                 parent_id: editingRoutine.parentId ?? null,
                 title: updatedFields.title,
                 status: editingRoutine.status ?? "pending",
+                manual_progress: updatedFields.manual_progress ?? editingRoutine.manualProgress ?? 0,
               });
             }
             setIsEditorOpen(false);
             setEditingSchedule(null);
             setEditingRoutine(null);
+          }}
+          onAddSubtask={async (title) => {
+            if (!editingRoutine) return;
+            await saveTask({
+              parent_id: editingRoutine.id,
+              title,
+              status: "pending",
+              order_index: routineSubtasksByParent.get(editingRoutine.id)?.length ?? 0,
+            });
+          }}
+          onCompleteSubtask={async (id) => {
+            await completeTask(id);
           }}
           onDelete={async () => {
             if (editingSchedule) {
@@ -1560,7 +1596,6 @@ function KnowledgePool({
   const [itemFlashcards, setItemFlashcards] = useState<Record<string, Flashcard[]>>({});
   const [loadingMap, setLoadingMap] = useState<Record<string, boolean>>({});
   const [selectedItem, setSelectedItem] = useState<KnowledgeItem | null>(null);
-  const hoverPreviewTimerRef = useRef<number | null>(null);
   const outlinesByItem = useMemo(() => {
     const grouped = new Map<string, KnowledgeOutlineNode[]>();
     outlines.filter((outline) => (outline.card_count ?? 0) > 0).forEach((outline) => {
@@ -1594,26 +1629,6 @@ function KnowledgePool({
     }
   };
 
-  const scheduleHoverPreview = (item: KnowledgeItem) => {
-    if (hoverPreviewTimerRef.current) {
-      window.clearTimeout(hoverPreviewTimerRef.current);
-    }
-    hoverPreviewTimerRef.current = window.setTimeout(() => {
-      setSelectedItem(item);
-    }, 520);
-  };
-
-  const cancelHoverPreview = () => {
-    if (hoverPreviewTimerRef.current) {
-      window.clearTimeout(hoverPreviewTimerRef.current);
-      hoverPreviewTimerRef.current = null;
-    }
-  };
-
-  useEffect(() => {
-    return () => cancelHoverPreview();
-  }, []);
-
   return (
     <div className="min-h-0 space-y-2">
       <h2 className="mb-1 text-[11px] font-bold text-[#647067] uppercase tracking-wider flex items-center gap-1">
@@ -1638,11 +1653,12 @@ function KnowledgePool({
               <div
                 key={item.id}
                 className="group relative rounded-lg border border-[#e5ded1] bg-white transition hover:border-[#2f6f73]/40 hover:bg-[#f3f8f6] hover:shadow-sm"
-                onMouseEnter={() => {
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
                   void ensureItemCards(item.id);
-                  scheduleHoverPreview(item);
+                  setSelectedItem(item);
                 }}
-                onMouseLeave={cancelHoverPreview}
               >
                 <WholeRowDraggableWrapper
                   title={item.title || "未命名笔记本"}
@@ -1652,7 +1668,10 @@ function KnowledgePool({
                   knowledgeRefId={item.id}
                   onDropToCalendar={onDropToCalendar}
                   updateDropPreview={updateDropPreview}
-                  onDragStart={onDragStart}
+                  onDragStart={() => {
+                    setSelectedItem(null);
+                    onDragStart?.();
+                  }}
                 >
                   <div
                     className="w-full rounded-lg p-2"
@@ -1717,7 +1736,10 @@ function KnowledgePool({
                           knowledgeRefId={outline.id}
                           onDropToCalendar={onDropToCalendar}
                           updateDropPreview={updateDropPreview}
-                          onDragStart={onDragStart}
+                          onDragStart={() => {
+                            setSelectedItem(null);
+                            onDragStart?.();
+                          }}
                         >
                           <div className="flex items-center justify-between w-full bg-[#fffaf5] border border-[#f5ebe1] rounded p-1.5 group/card cursor-grab active:cursor-grabbing hover:border-[#bc5f4d]/30">
                             <div className="min-w-0 flex-1">
@@ -1744,7 +1766,6 @@ function KnowledgePool({
           <div
             className="absolute left-4 right-4 top-24 max-h-[calc(100vh-8rem)] max-w-[360px] overflow-y-auto rounded-xl border border-[#d9d2c3] bg-white p-4 text-[#23352d] shadow-2xl"
             onClick={(event) => event.stopPropagation()}
-            onMouseEnter={cancelHoverPreview}
           >
             <button className="absolute right-3 top-3 text-[#8a938c] hover:text-[#435047]" onClick={() => setSelectedItem(null)} type="button">
               <X size={16} />
@@ -1798,6 +1819,10 @@ function WholeRowDraggableWrapper({
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button === 2) {
+      return;
+    }
+
     // 允许内部的 button 本身正常响应点击（例如点击展开图标）
     const target = event.target as HTMLElement;
     if (target.closest("button")) {
@@ -2160,7 +2185,11 @@ function PoolCard({
         <p className="mt-1 text-[10px] font-semibold text-[#647067]" data-drag-ghost-hidden="true">
           子任务 {item.completedSubtasks ?? 0}/{item.totalSubtasks}
         </p>
-      ) : null}
+      ) : (
+        <p className="mt-1 text-[10px] font-semibold text-[#8a938c]" data-drag-ghost-hidden="true">
+          手动进度 · 点击卡片编辑
+        </p>
+      )}
     </div>
   );
 }
@@ -2572,6 +2601,8 @@ function ScheduleBlock({
 // ==================== 5. 下拉选择框与输入框像素级完美对齐的编辑器 ====================
 function ScheduleEditorModal({
   schedule,
+  routineTask,
+  routineSubtasks = [],
   isRoutineMode,
   anchorRect,
   dbItems = [],
@@ -2579,8 +2610,12 @@ function ScheduleEditorModal({
   onSave,
   onDelete,
   onStartFocus,
+  onAddSubtask,
+  onCompleteSubtask,
 }: {
   schedule: Schedule;
+  routineTask?: RoutineItem;
+  routineSubtasks?: RoutineItem[];
   isRoutineMode?: boolean;
   anchorRect?: DOMRect | null;
   dbItems: Array<{ id: string; title: string | null; type: string }>;
@@ -2592,9 +2627,12 @@ function ScheduleEditorModal({
     item_id: string | null;
     start_time: number;
     end_time: number;
+    manual_progress?: number;
   }) => Promise<void>;
   onDelete: () => Promise<void>;
   onStartFocus: (id: string) => void;
+  onAddSubtask?: (title: string) => Promise<void>;
+  onCompleteSubtask?: (id: string) => Promise<void>;
 }) {
   const safeDbItems = dbItems || [];
   const [title, setTitle] = useState(schedule.title);
@@ -2603,6 +2641,18 @@ function ScheduleEditorModal({
   const [itemId, setItemId] = useState<string | null>(schedule.item_id);
   const [startTime, setStartTime] = useState(() => formatLocalDatetime(schedule.start_time));
   const [endTime, setEndTime] = useState(() => formatLocalDatetime(schedule.end_time));
+  const [subtaskTitle, setSubtaskTitle] = useState("");
+  const [manualProgress, setManualProgress] = useState(() => (
+    routineTask?.status === "completed"
+      ? 100
+      : Math.min(100, Math.max(0, routineTask?.manualProgress ?? routineTask?.progress ?? 0))
+  ));
+  const hasSubtasks = routineSubtasks.length > 0 || (routineTask?.totalSubtasks ?? 0) > 0;
+  const completedSubtaskCount = routineSubtasks.filter((item) => item.status === "completed").length;
+  const totalSubtaskCount = routineSubtasks.length || routineTask?.totalSubtasks || 0;
+  const computedSubtaskProgress = totalSubtaskCount > 0
+    ? Math.floor((completedSubtaskCount * 100) / totalSubtaskCount)
+    : routineTask?.progress ?? 0;
 
   const [windowSize, setWindowSize] = useState({
     width: typeof window !== "undefined" ? window.innerWidth : 1024,
@@ -2631,14 +2681,24 @@ function ScheduleEditorModal({
       item_id: itemId || null,
       start_time: startMs,
       end_time: endMs,
+      manual_progress: hasSubtasks ? routineTask?.manualProgress ?? 0 : manualProgress,
     });
+  };
+
+  const handleAddSubtask = async () => {
+    const title = subtaskTitle.trim();
+    if (!title || !onAddSubtask) return;
+    await onAddSubtask(title);
+    setSubtaskTitle("");
   };
 
   // 统一声明像素级一致的 Input 与 Select 样式类，彻底干掉高低不一的偏差
   const elementClassName = "w-full h-10 border border-[#cfc7b6] rounded-md px-3 text-xs font-semibold outline-none focus:border-[#2f6f73] bg-white text-[#23352d] box-sizing-border-box transition-all";
 
   const editorWidth = Math.min(380, windowSize.width - 32);
-  const editorHeight = isRoutineMode ? 350 : 520;
+  const editorDesiredHeight = isRoutineMode ? 620 : 520;
+  const safeTop = 72;
+  const safeBottom = 44;
   
   let modalStyle: React.CSSProperties = {};
   
@@ -2659,18 +2719,21 @@ function ScheduleEditorModal({
       left = Math.max(16, (windowSize.width - editorWidth) / 2);
     }
     
-    // 2. 垂直自适应计算，确保不超过可视窗口的上边界和下边界，防止溢出屏幕下方
+    const maxAvailableHeight = Math.max(320, windowSize.height - safeTop - safeBottom);
+    const desiredHeight = Math.min(editorDesiredHeight, maxAvailableHeight);
     let top = anchorRect.top;
-    if (top + editorHeight > windowSize.height - 16) {
-      top = windowSize.height - editorHeight - 16;
+    if (top + desiredHeight > windowSize.height - safeBottom) {
+      top = windowSize.height - desiredHeight - safeBottom;
     }
-    top = Math.max(16, top);
+    top = Math.max(safeTop, top);
+    const maxHeight = Math.max(320, windowSize.height - top - safeBottom);
     
     modalStyle = {
       position: 'absolute',
       top: `${top}px`,
       left: `${left}px`,
       width: `${editorWidth}px`,
+      maxHeight: `${maxHeight}px`,
     };
   } else {
     // 默认侧浮动（无锚点卡片时的自适应靠右面板）
@@ -2680,12 +2743,15 @@ function ScheduleEditorModal({
       right = undefined;
       left = `${(windowSize.width - editorWidth) / 2}px`;
     }
+    const maxAvailableHeight = Math.max(320, windowSize.height - safeTop - safeBottom);
+    const desiredHeight = Math.min(editorDesiredHeight, maxAvailableHeight);
     modalStyle = {
       position: 'absolute',
-      top: `${Math.max(16, (windowSize.height - editorHeight) / 2)}px`,
+      top: `${Math.max(safeTop, safeTop + (maxAvailableHeight - desiredHeight) / 2)}px`,
       right,
       left,
       width: `${editorWidth}px`,
+      maxHeight: `${desiredHeight}px`,
     };
   }
 
@@ -2697,7 +2763,6 @@ function ScheduleEditorModal({
           className="relative w-full bg-white rounded-xl border border-[#d9d2c3] p-5 shadow-2xl text-[#23352d] pointer-events-auto animate-zoomIn flex flex-col overflow-hidden"
           style={{
             ...modalStyle,
-            maxHeight: 'calc(100vh - 32px)',
           }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -2716,7 +2781,7 @@ function ScheduleEditorModal({
           <div className="space-y-4 text-xs font-bold flex-1 overflow-y-auto pr-1">
             {/* 标题 */}
             <div>
-              <label className="block mb-1 text-[#647067] font-semibold">日程标题</label>
+              <label className="block mb-1 text-[#647067] font-semibold">{isRoutineMode ? "任务标题" : "日程标题"}</label>
               <input
                 className={elementClassName}
                 onChange={(e) => setTitle(e.target.value)}
@@ -2727,7 +2792,7 @@ function ScheduleEditorModal({
             {/* 类型和状态并排 */}
             <div className={`grid ${isRoutineMode ? 'grid-cols-1' : 'grid-cols-2'} gap-3`}>
               <div>
-                <label className="block mb-1 text-[#647067] font-semibold">日程性质</label>
+                <label className="block mb-1 text-[#647067] font-semibold">{isRoutineMode ? "任务性质" : "日程性质"}</label>
                 <select
                   className={elementClassName}
                   onChange={(e) => setType(e.target.value as ScheduleType)}
@@ -2770,6 +2835,124 @@ function ScheduleEditorModal({
                 ))}
               </select>
             </div>
+
+            {isRoutineMode && (
+              <div className="rounded-md border border-[#e5ded1] bg-[#fbfaf7] p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <label className="text-[#647067] font-semibold">任务进度</label>
+                  <span className="text-[11px] font-black text-[#2f6f73]">
+                    {hasSubtasks ? `${completedSubtaskCount}/${totalSubtaskCount}` : `${manualProgress}%`}
+                  </span>
+                </div>
+                {hasSubtasks ? (
+                  <div>
+                    <div className="h-2 overflow-hidden rounded-full bg-white">
+                      <div className="h-full rounded-full bg-[#2f6f73]" style={{ width: `${computedSubtaskProgress}%` }} />
+                    </div>
+                    <p className="mt-2 text-[11px] font-semibold text-[#8a938c]">
+                      该任务包含子任务，进度由子任务完成数自动计算。
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-[1fr_56px] items-center gap-3">
+                    <input
+                      aria-label="任务手动进度"
+                      className="accent-[#2f6f73]"
+                      max={100}
+                      min={0}
+                      onChange={(event) => setManualProgress(Number(event.currentTarget.value))}
+                      type="range"
+                      value={manualProgress}
+                    />
+                    <input
+                      className="h-9 rounded-md border border-[#cfc7b6] bg-white px-2 text-right text-xs font-black text-[#23352d] outline-none focus:border-[#2f6f73]"
+                      max={100}
+                      min={0}
+                      onChange={(event) => {
+                        const value = Number(event.currentTarget.value);
+                        setManualProgress(Math.min(100, Math.max(0, Number.isFinite(value) ? value : 0)));
+                      }}
+                      type="number"
+                      value={manualProgress}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {isRoutineMode && (
+              <div className="rounded-md border border-[#e5ded1] bg-white p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <label className="text-[#647067] font-semibold">子任务</label>
+                  <span className="text-[11px] font-black text-[#2f6f73]">
+                    {completedSubtaskCount}/{routineSubtasks.length}
+                  </span>
+                </div>
+                <form
+                  className="mb-3 flex items-stretch gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void handleAddSubtask();
+                  }}
+                >
+                  <input
+                    className="h-9 min-w-0 flex-1 rounded-md border border-[#cfc7b6] bg-[#fbfaf7] px-3 text-xs font-semibold text-[#23352d] outline-none focus:border-[#2f6f73]"
+                    onChange={(event) => setSubtaskTitle(event.currentTarget.value)}
+                    placeholder="添加子任务..."
+                    value={subtaskTitle}
+                  />
+                  <button
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-[#23352d] text-white hover:bg-[#1a2922]"
+                    disabled={!subtaskTitle.trim()}
+                    title="新增子任务"
+                    type="submit"
+                  >
+                    <Plus size={14} />
+                  </button>
+                </form>
+                {routineSubtasks.length === 0 ? (
+                  <div className="rounded-md border border-dashed border-[#d9d2c3] bg-[#fbfaf7] px-3 py-3 text-center text-[11px] font-semibold text-[#8a938c]">
+                    暂无子任务。添加后，父任务进度将由子任务完成数自动计算。
+                  </div>
+                ) : (
+                  <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+                    {routineSubtasks.map((subtask) => {
+                      const isDone = subtask.status === "completed";
+                      return (
+                        <div
+                          className="flex items-center gap-2 rounded-md border border-[#eee8dc] bg-[#fbfaf7] px-2 py-2"
+                          key={subtask.id}
+                        >
+                          <button
+                            className={`grid size-6 shrink-0 place-items-center rounded-md border ${
+                              isDone
+                                ? "border-[#b7d7c4] bg-[#e6f4ea] text-[#137333]"
+                                : "border-[#cfc7b6] bg-white text-[#8a938c] hover:border-[#2f6f73] hover:text-[#2f6f73]"
+                            }`}
+                            disabled={isDone}
+                            onClick={() => {
+                              if (!isDone) void onCompleteSubtask?.(subtask.id);
+                            }}
+                            title={isDone ? "已完成" : "完成子任务"}
+                            type="button"
+                          >
+                            <Check size={13} strokeWidth={3} />
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <p className={`truncate text-xs font-bold ${isDone ? "text-[#8a938c] line-through" : "text-[#23352d]"}`}>
+                              {subtask.title}
+                            </p>
+                            <p className="text-[10px] font-semibold text-[#8a938c]">
+                              {isDone ? "已完成" : "待完成"}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* 开始和结束时间 */}
             {!isRoutineMode && (

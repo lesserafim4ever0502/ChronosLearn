@@ -69,6 +69,7 @@ export interface Task {
   title: string;
   status: ScheduleStatus;
   progress: number;
+  manual_progress: number;
   completed_subtasks: number;
   total_subtasks: number;
   order_index: number;
@@ -82,6 +83,7 @@ export interface TaskInput {
   parent_id?: string | null;
   title: string;
   status?: ScheduleStatus;
+  manual_progress?: number | null;
   order_index?: number;
   archived_at?: number | null;
 }
@@ -253,12 +255,14 @@ export async function listTasks(): Promise<Task[]> {
 
 export async function upsertTask(input: TaskInput): Promise<Task> {
   const existing = input.id ? readMockTasks().find((task) => task.id === input.id) : null;
+  const manualProgress = clampProgress(input.manual_progress ?? existing?.manual_progress ?? 0);
   const fallback: Task = {
     id: input.id ?? crypto.randomUUID(),
     parent_id: input.parent_id ?? null,
     title: input.title,
     status: input.status ?? existing?.status ?? "pending",
-    progress: input.status === "completed" ? 100 : (existing?.progress ?? 0),
+    progress: input.status === "completed" ? 100 : manualProgress,
+    manual_progress: manualProgress,
     completed_subtasks: existing?.completed_subtasks ?? 0,
     total_subtasks: existing?.total_subtasks ?? 0,
     order_index: input.order_index ?? existing?.order_index ?? 0,
@@ -276,14 +280,14 @@ export async function upsertTask(input: TaskInput): Promise<Task> {
 export async function completeTask(id: string): Promise<Task[]> {
   const fallback = readMockTasks().map((task) =>
     task.id === id || task.parent_id === id
-      ? { ...task, status: "completed" as const, progress: 100, updated_at: Date.now() }
+      ? { ...task, status: "completed" as const, progress: 100, manual_progress: 100, updated_at: Date.now() }
       : task,
   );
   const tasks = await withMock("complete_task", { id }, fallback);
   if (import.meta.env.DEV) {
-    window.localStorage.setItem(mockTaskStorageKey, JSON.stringify(tasks));
+    window.localStorage.setItem(mockTaskStorageKey, JSON.stringify(normalizeMockTasks(tasks)));
   }
-  return tasks;
+  return normalizeMockTasks(tasks);
 }
 
 export async function deleteTask(id: string): Promise<Task[]> {
@@ -293,9 +297,9 @@ export async function deleteTask(id: string): Promise<Task[]> {
     readMockTasks().filter((task) => task.id !== id && task.parent_id !== id),
   );
   if (import.meta.env.DEV) {
-    window.localStorage.setItem(mockTaskStorageKey, JSON.stringify(tasks));
+    window.localStorage.setItem(mockTaskStorageKey, JSON.stringify(normalizeMockTasks(tasks)));
   }
-  return tasks;
+  return normalizeMockTasks(tasks);
 }
 
 export async function listDueFlashcards(): Promise<Flashcard[]> {
@@ -456,7 +460,7 @@ function readMockTasks() {
   if (!stored) return [] as Task[];
 
   try {
-    return JSON.parse(stored) as Task[];
+    return normalizeMockTasks(JSON.parse(stored) as Task[]);
   } catch {
     return [];
   }
@@ -467,7 +471,32 @@ function writeMockTask(task: Task) {
   const next = tasks.some((item) => item.id === task.id)
     ? tasks.map((item) => (item.id === task.id ? task : item))
     : [...tasks, task];
-  window.localStorage.setItem(mockTaskStorageKey, JSON.stringify(next));
+  window.localStorage.setItem(mockTaskStorageKey, JSON.stringify(normalizeMockTasks(next)));
+}
+
+function normalizeMockTasks(tasks: Task[]) {
+  return tasks.map((task) => {
+    const totalSubtasks = tasks.filter((candidate) => candidate.parent_id === task.id).length;
+    const completedSubtasks = tasks.filter((candidate) => candidate.parent_id === task.id && candidate.status === "completed").length;
+    const manualProgress = clampProgress(task.manual_progress ?? task.progress ?? 0);
+    const progress = totalSubtasks > 0
+      ? Math.floor((completedSubtasks * 100) / totalSubtasks)
+      : task.status === "completed"
+        ? 100
+        : manualProgress;
+
+    return {
+      ...task,
+      manual_progress: manualProgress,
+      progress,
+      completed_subtasks: completedSubtasks,
+      total_subtasks: totalSubtasks,
+    };
+  });
+}
+
+function clampProgress(value: number) {
+  return Math.min(100, Math.max(0, Math.round(Number.isFinite(value) ? value : 0)));
 }
 
 function isLegacyMockFlashcard(card: Flashcard) {

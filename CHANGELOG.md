@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- EN: Added subtask creation and completion controls inside the task properties editor, allowing parent task progress to update from child task status.
+- ZH: 在任务属性编辑器中新增子任务创建与完成控件，使父任务进度可随子任务状态更新。
+- EN: Added task `manual_progress` persistence so leaf tasks can keep an explicit progress percentage while parent tasks remain subtask-driven.
+- ZH: 新增任务 `manual_progress` 持久化，使无子任务任务可保留手动百分比，父任务仍由子任务驱动。
 - EN: Added SQLite-backed task persistence with parent-child tasks, computed progress, quick completion, and schedule task bindings.
 - ZH: 新增基于 SQLite 的任务持久化，支持父子任务、进度计算、快捷完成和日程任务绑定。
 - EN: Added Markdown outline extraction so notebook headings become schedulable knowledge nodes and flashcards are linked to their nearest outline parent.
@@ -31,6 +35,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- EN: Redesigned the review detail metrics and sync summary blocks with clearer visual hierarchy, distinct tones, and surfaced sync error details.
+- ZH: 重设计复习页右侧当前笔记指标与同步摘要块，增强视觉层级、状态色区分，并展示真实同步错误详情。
+- EN: Changed notebook knowledge previews from hover-triggered popovers to right-click previews, preserving left-click outline expansion and drag behavior.
+- ZH: 将知识库笔记预览从 hover 弹出改为右键预览，保留左键展开大纲和整块拖拽行为。
+- EN: Changed task progress to a mixed model: parent tasks derive progress from subtasks, while leaf tasks can be adjusted manually from the task editor.
+- ZH: 将任务进度改为混合模型：父任务按子任务自动计算，无子任务任务可在任务编辑器中手动调整。
 - EN: Changed calendar knowledge blocks to use hover previews with delayed intent, whole-block click expansion, and whole-block dragging without a visible drag-handle indicator.
 - ZH: 调整日历知识块交互：改为带延迟意图的 hover 预览、整块左键展开/收回、整块可拖拽，并移除可见拖动柄指示。
 - EN: Changed review workspace columns and detail cards to shrink responsively so the right context panel remains readable in narrow windows.
@@ -98,6 +108,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- EN: Fixed notebook mirror sync path resolution in the desktop app by trying current working directory, parent directory, Tauri manifest directory, and project root before reporting a missing scan root.
+- ZH: 修复桌面端 notebook 镜像同步路径解析：报错前会依次尝试当前工作目录、父目录、Tauri manifest 目录和项目根目录。
+- EN: Fixed the task properties editor so anchored popovers clamp to the visible app area and keep the action buttons reachable when the task form grows.
+- ZH: 修复任务属性配置浮窗的窗口自适应：锚点浮窗会限制在应用可视区域内，任务表单变长时底部操作按钮仍可触达。
 - EN: Fixed resize sluggishness in review and whiteboard workspaces by debouncing Tauri window-state synchronization, isolating heavy panels with CSS containment, memoizing whiteboard nodes, and removing continuously animated graph edges.
 - ZH: 修复复习会话与概念白板窗口横向拉伸卡顿：对 Tauri 窗口状态同步做去抖、为重面板增加 CSS 隔离、对白板节点 memo 化，并移除持续动画图谱边。
 - EN: Fixed compact drawer drag-and-drop visibility by collapsing the drawer when a task or knowledge node starts dragging and removing the blurred backdrop from the drop target.

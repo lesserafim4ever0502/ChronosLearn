@@ -77,6 +77,7 @@ export default function CardReviewSession() {
     () => (currentCard ? allFlashcards.filter((card) => card.item_id === currentCard.item_id) : []),
     [allFlashcards, currentCard],
   );
+  const currentItemDueCount = currentItem?.due_count ?? currentItemCards.filter((card) => dueIds.has(card.id)).length;
   const todayReviewed = useMemo(
     () => allFlashcards.filter((card) => isToday(card.last_review)).length,
     [allFlashcards],
@@ -114,8 +115,9 @@ export default function CardReviewSession() {
       const summary = await syncFlashcards("notebook");
       setScanStatus(`同步完成：${summary.scanned} 张，新增 ${summary.created}，移除 ${summary.removed}`);
       setTimeout(() => setScanStatus(null), 5000);
-    } catch {
-      setScanStatus("同步失败，请检查 notebook 目录是否存在。");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setScanStatus(`同步失败：${message}`);
       setTimeout(() => setScanStatus(null), 5000);
     }
   };
@@ -337,7 +339,7 @@ export default function CardReviewSession() {
           ))}
         </div>
 
-        <section className="mb-4 rounded-lg border border-[#e5ded1] bg-white p-3">
+        <section className="mb-4 rounded-lg border border-[#d9d2c3] bg-white p-3 shadow-sm">
           <h3 className="mb-2 flex items-center gap-2 text-sm font-black text-[#647067]">
             <BookOpen size={14} />
             当前笔记
@@ -346,27 +348,50 @@ export default function CardReviewSession() {
           <p className="mt-2 break-words text-sm font-semibold leading-relaxed text-[#647067]">
             <InlineMarkdown text={currentItem?.preview_text} />
           </p>
-          <div className="mt-3 grid grid-cols-1 gap-2 text-[11px] font-bold xl:grid-cols-2">
-            <span className="rounded bg-[#f8f5ee] px-2 py-1">卡片 {currentItemCards.length}</span>
-            <span className="rounded bg-[#f8f5ee] px-2 py-1">待复习 {currentItem?.due_count ?? 0}</span>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] font-bold">
+            <div className="rounded-md border border-[#d9d2c3] bg-[#fbfaf7] px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wide text-[#8a938c]">Cards</p>
+              <p className="mt-0.5 text-base font-black text-[#23352d]">{currentItem?.card_count ?? currentItemCards.length}</p>
+            </div>
+            <div className="rounded-md border border-[#f0c9c1] bg-[#fffaf5] px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wide text-[#bc5f4d]">Due</p>
+              <p className="mt-0.5 text-base font-black text-[#bc5f4d]">{currentItemDueCount}</p>
+            </div>
           </div>
         </section>
 
-        <section className="rounded-lg border border-[#e5ded1] bg-white p-3">
+        <section className={`rounded-lg border p-3 shadow-sm ${scanStatus?.startsWith("同步失败") ? "border-[#f0c9c1] bg-[#fffaf5]" : "border-[#d9d2c3] bg-white"}`}>
           <h3 className="mb-2 flex items-center gap-2 text-xs font-black text-[#647067]">
             <ListChecks size={14} />
             同步状态
           </h3>
           {syncSummary ? (
-            <div className="space-y-1 text-xs font-semibold text-[#435047]">
-              <p>扫描 {syncSummary.scanned} 张</p>
-              <p>新增 {syncSummary.created} · 更新 {syncSummary.updated} · 移除 {syncSummary.removed}</p>
+            <div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-md border border-[#d9d2c3] bg-[#fbfaf7] px-2 py-2 text-center">
+                  <p className="text-[10px] font-black text-[#8a938c]">扫描</p>
+                  <p className="text-base font-black text-[#23352d]">{syncSummary.scanned}</p>
+                </div>
+                <div className="rounded-md border border-[#cfe1d8] bg-[#f3f8f6] px-2 py-2 text-center">
+                  <p className="text-[10px] font-black text-[#2f6f73]">新增</p>
+                  <p className="text-base font-black text-[#2f6f73]">{syncSummary.created}</p>
+                </div>
+                <div className="rounded-md border border-[#f0c9c1] bg-[#fffaf5] px-2 py-2 text-center">
+                  <p className="text-[10px] font-black text-[#bc5f4d]">移除</p>
+                  <p className="text-base font-black text-[#bc5f4d]">{syncSummary.removed}</p>
+                </div>
+              </div>
+              <p className="mt-2 text-[11px] font-semibold text-[#647067]">更新 {syncSummary.updated} · 镜像同步以 notebook 物理目录为准</p>
             </div>
           ) : (
             <p className="text-xs font-semibold text-[#8a938c]">尚未产生同步摘要</p>
           )}
-          {scanStatus ? <p className="mt-2 text-xs font-bold text-[#2f6f73]">{scanStatus}</p> : null}
-          <div className="mt-3 flex items-center gap-2 text-[11px] font-semibold text-[#8a938c]">
+          {scanStatus ? (
+            <p className={`mt-2 rounded-md px-2 py-1.5 text-xs font-bold ${scanStatus.startsWith("同步失败") ? "bg-[#fce8e6] text-[#b04b4b]" : "bg-[#f3f8f6] text-[#2f6f73]"}`}>
+              {scanStatus}
+            </p>
+          ) : null}
+          <div className="mt-3 flex items-center gap-2 border-t border-[#eee8dc] pt-2 text-[11px] font-semibold text-[#8a938c]">
             <Clock3 size={13} />
             镜像同步会移除已删除的 md 来源
           </div>

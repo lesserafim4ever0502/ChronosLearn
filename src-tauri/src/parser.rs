@@ -97,13 +97,34 @@ fn resolve_scan_root(root_dir: &str) -> Result<PathBuf, String> {
     }
 
     if requested.is_relative() {
+        let mut candidates = Vec::new();
         let current_dir = std::env::current_dir().map_err(|error| error.to_string())?;
+        candidates.push(current_dir.join(requested));
         if let Some(parent) = current_dir.parent() {
-            let project_relative = parent.join(requested);
-            if project_relative.exists() {
-                return Ok(project_relative);
+            candidates.push(parent.join(requested));
+        }
+
+        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        candidates.push(manifest_dir.join(requested));
+        if let Some(project_root) = manifest_dir.parent() {
+            candidates.push(project_root.join(requested));
+        }
+
+        for candidate in &candidates {
+            if candidate.exists() {
+                return Ok(candidate.to_path_buf());
             }
         }
+
+        return Err(format!(
+            "markdown scan root does not exist: {}; tried: {}",
+            requested.display(),
+            candidates
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
     }
 
     Err(format!(
@@ -331,6 +352,13 @@ mod tests {
     fn errors_when_scan_root_is_missing() {
         let result = scan_markdown_cards_from_dir("definitely-missing-notebook-dir");
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn resolves_project_notebook_from_tauri_manifest_dir() {
+        let root = resolve_scan_root("notebook").unwrap();
+        assert!(root.ends_with("notebook"));
+        assert!(root.exists());
     }
 
     #[test]
