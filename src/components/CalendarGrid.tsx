@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ReactNode } from "react";
 import {
   AlarmClock,
+  ArrowDown,
+  ArrowUp,
   CalendarDays,
   Check,
   PanelLeftOpen,
@@ -97,6 +99,8 @@ const legacyRoutineTaskTitleFragments = [
   "产品开发线项目周会",
   "办公桌物理归类与断舍离",
 ];
+const legacyRoutineTasksStorageKey = "chronoslearn.routineTasks";
+const legacyRoutineTasksMigratedKey = "chronoslearn.routineTasksMigrated";
 
 function isLegacyRoutineTask(task: Pick<RoutineItem, "id" | "title">) {
   return (
@@ -294,9 +298,13 @@ export default function CalendarGrid({
   }, [loadTasks]);
 
   useEffect(() => {
-    if (tasks.length > 0) return;
-    const stored = window.localStorage.getItem("chronoslearn.routineTasks");
+    const stored = window.localStorage.getItem(legacyRoutineTasksStorageKey);
     if (!stored) return;
+    if (tasks.length > 0 || window.localStorage.getItem(legacyRoutineTasksMigratedKey) === "true") {
+      window.localStorage.removeItem(legacyRoutineTasksStorageKey);
+      window.localStorage.setItem(legacyRoutineTasksMigratedKey, "true");
+      return;
+    }
     try {
       const legacyTasks = (JSON.parse(stored) as RoutineItem[]).filter(
         (task) => !isLegacyRoutineTask(task),
@@ -309,8 +317,11 @@ export default function CalendarGrid({
           order_index: index,
         });
       });
+      window.localStorage.removeItem(legacyRoutineTasksStorageKey);
+      window.localStorage.setItem(legacyRoutineTasksMigratedKey, "true");
     } catch (e) {
       console.error("迁移本地任务池失败:", e);
+      window.localStorage.setItem(legacyRoutineTasksMigratedKey, "true");
     }
   }, [saveTask, tasks.length]);
 
@@ -1240,6 +1251,26 @@ export default function CalendarGrid({
           onCompleteSubtask={async (id) => {
             await completeTask(id);
           }}
+          onDeleteSubtask={async (id) => {
+            await removeTask(id);
+          }}
+          onMoveSubtask={async (id, direction) => {
+            if (!editingRoutine) return;
+            const subtasks = [...(routineSubtasksByParent.get(editingRoutine.id) ?? [])];
+            const index = subtasks.findIndex((item) => item.id === id);
+            const nextIndex = direction === "up" ? index - 1 : index + 1;
+            if (index < 0 || nextIndex < 0 || nextIndex >= subtasks.length) return;
+            const [moved] = subtasks.splice(index, 1);
+            subtasks.splice(nextIndex, 0, moved);
+            await Promise.all(subtasks.map((subtask, orderIndex) => saveTask({
+              id: subtask.id,
+              parent_id: subtask.parentId ?? editingRoutine.id,
+              title: subtask.title,
+              status: subtask.status ?? "pending",
+              manual_progress: subtask.manualProgress ?? subtask.progress ?? 0,
+              order_index: orderIndex,
+            })));
+          }}
           onDelete={async () => {
             if (editingSchedule) {
               const schedule = editingSchedule;
@@ -1660,8 +1691,8 @@ function KnowledgePool({
                     </div>
 
                     <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] font-black text-[#647067]">
-                      <span className="rounded bg-[#f8f5ee] px-2 py-1.5">大纲 {itemOutlines.length}</span>
-                      <span className="rounded bg-[#fffaf5] px-2 py-1.5 text-[#bc5f4d]">待复习 {item.due_count ?? 0}</span>
+                      <span className="rounded border border-[#e5ded1] bg-[#f8f5ee] px-2 py-1.5">大纲 {itemOutlines.length}</span>
+                      <span className="rounded border border-[#f0c9c1] bg-[#fffaf5] px-2 py-1.5 text-[#bc5f4d]">待复习 {item.due_count ?? 0}</span>
                     </div>
                   </div>
                 </WholeRowDraggableWrapper>
@@ -1689,14 +1720,28 @@ function KnowledgePool({
                             onDragStart?.();
                           }}
                         >
-                          <div className="flex items-center justify-between w-full bg-[#fffaf5] border border-[#f5ebe1] rounded p-1.5 group/card cursor-grab active:cursor-grabbing hover:border-[#bc5f4d]/30">
-                            <div className="min-w-0 flex-1">
-                              <p className="text-[11px] font-bold truncate text-[#bc5f4d]">
-                                <span className="flex items-center gap-1.5">
-                                  <SrsIcon size={11} className="shrink-0" /> H{outline.level} {outline.title}
-                                </span>
-                              </p>
-                              <p className="mt-0.5 text-[10px] font-semibold text-[#8a938c]">卡片 {outline.card_count ?? 0}</p>
+                          <div
+                            data-knowledge-outline-card="true"
+                            className="w-full rounded border border-[#f5ebe1] bg-[#fffaf5] p-2 group/card cursor-grab active:cursor-grabbing hover:border-[#bc5f4d]/40"
+                            style={{ marginLeft: `${Math.max(0, outline.level - 1) * 10}px` }}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-[12px] font-black text-[#bc5f4d]">
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <SrsIcon size={11} className="shrink-0" /> H{outline.level} {outline.title}
+                                  </span>
+                                </p>
+                                {outline.preview_text ? (
+                                  <p className="mt-1 line-clamp-2 text-[11px] font-semibold leading-snug text-[#647067]">
+                                    <InlineMarkdown text={outline.preview_text} />
+                                  </p>
+                                ) : null}
+                              </div>
+                              <div className="grid shrink-0 grid-cols-1 gap-1 text-right text-[10px] font-black">
+                                <span className="rounded bg-white px-1.5 py-0.5 text-[#647067]">卡 {outline.card_count ?? 0}</span>
+                                <span className="rounded bg-[#fce8e6] px-1.5 py-0.5 text-[#bc5f4d]">待 {outline.due_count ?? 0}</span>
+                              </div>
                             </div>
                           </div>
                         </WholeRowDraggableWrapper>
@@ -1807,10 +1852,10 @@ function WholeRowDraggableWrapper({
         
         ghost = element.cloneNode(true) as HTMLElement;
         const rect = element.getBoundingClientRect();
-        
-        // 移除多余的 svg 图标
-        const svgGrips = ghost.querySelectorAll("svg");
-        svgGrips.forEach(svg => svg.remove());
+        ghost.querySelectorAll<HTMLElement>("[data-knowledge-outline-card]").forEach((node) => {
+          node.style.marginLeft = "0";
+          node.style.width = "100%";
+        });
 
         ghost.style.cssText = [
           `position: fixed`,
@@ -1829,7 +1874,7 @@ function WholeRowDraggableWrapper({
           `border-radius: 6px`,
           `background-color: #fffdf9`,
           `border: 1px solid #cfc7b6`,
-          `padding: 8px`,
+          `overflow: hidden`,
         ].join(';');
         document.body.appendChild(ghost);
         onDragStart?.();
@@ -2560,6 +2605,8 @@ function ScheduleEditorModal({
   onStartFocus,
   onAddSubtask,
   onCompleteSubtask,
+  onDeleteSubtask,
+  onMoveSubtask,
 }: {
   schedule: Schedule;
   routineTask?: RoutineItem;
@@ -2581,6 +2628,8 @@ function ScheduleEditorModal({
   onStartFocus: (id: string) => void;
   onAddSubtask?: (title: string) => Promise<void>;
   onCompleteSubtask?: (id: string) => Promise<void>;
+  onDeleteSubtask?: (id: string) => Promise<void>;
+  onMoveSubtask?: (id: string, direction: "up" | "down") => Promise<void>;
 }) {
   const safeDbItems = dbItems || [];
   const [title, setTitle] = useState(schedule.title);
@@ -2643,10 +2692,10 @@ function ScheduleEditorModal({
   // 统一声明像素级一致的 Input 与 Select 样式类，彻底干掉高低不一的偏差
   const elementClassName = "w-full h-10 border border-[#cfc7b6] rounded-md px-3 text-xs font-semibold outline-none focus:border-[#2f6f73] bg-white text-[#23352d] box-sizing-border-box transition-all";
 
-  const editorWidth = Math.min(380, windowSize.width - 32);
+  const editorWidth = Math.min(460, windowSize.width - 32);
   const editorDesiredHeight = isRoutineMode ? 620 : 520;
   const safeTop = 72;
-  const safeBottom = 44;
+  const safeBottom = 72;
   
   let modalStyle: React.CSSProperties = {};
   
@@ -2669,19 +2718,15 @@ function ScheduleEditorModal({
     
     const maxAvailableHeight = Math.max(320, windowSize.height - safeTop - safeBottom);
     const desiredHeight = Math.min(editorDesiredHeight, maxAvailableHeight);
-    let top = anchorRect.top;
-    if (top + desiredHeight > windowSize.height - safeBottom) {
-      top = windowSize.height - desiredHeight - safeBottom;
-    }
-    top = Math.max(safeTop, top);
-    const maxHeight = Math.max(320, windowSize.height - top - safeBottom);
+    const top = Math.max(safeTop, safeTop + (maxAvailableHeight - desiredHeight) / 2);
     
     modalStyle = {
-      position: 'absolute',
+      position: 'fixed',
       top: `${top}px`,
       left: `${left}px`,
       width: `${editorWidth}px`,
-      maxHeight: `${maxHeight}px`,
+      height: `${desiredHeight}px`,
+      maxHeight: `${maxAvailableHeight}px`,
     };
   } else {
     // 默认侧浮动（无锚点卡片时的自适应靠右面板）
@@ -2694,12 +2739,13 @@ function ScheduleEditorModal({
     const maxAvailableHeight = Math.max(320, windowSize.height - safeTop - safeBottom);
     const desiredHeight = Math.min(editorDesiredHeight, maxAvailableHeight);
     modalStyle = {
-      position: 'absolute',
+      position: 'fixed',
       top: `${Math.max(safeTop, safeTop + (maxAvailableHeight - desiredHeight) / 2)}px`,
       right,
       left,
       width: `${editorWidth}px`,
-      maxHeight: `${desiredHeight}px`,
+      height: `${desiredHeight}px`,
+      maxHeight: `${maxAvailableHeight}px`,
     };
   }
 
@@ -2726,7 +2772,7 @@ function ScheduleEditorModal({
             <Settings size={16} className="text-[#2f6f73]" /> {isRoutineMode ? "任务属性配置" : "日程属性深度配置"}
           </h2>
 
-          <div className="space-y-4 text-xs font-bold flex-1 overflow-y-auto pr-1">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-2 text-xs font-bold">
             {/* 标题 */}
             <div>
               <label className="block mb-1 text-[#647067] font-semibold">{isRoutineMode ? "任务标题" : "日程标题"}</label>
@@ -2788,9 +2834,14 @@ function ScheduleEditorModal({
               <div className="rounded-md border border-[#e5ded1] bg-[#fbfaf7] p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <label className="text-[#647067] font-semibold">任务进度</label>
-                  <span className="text-[11px] font-black text-[#2f6f73]">
-                    {hasSubtasks ? `${completedSubtaskCount}/${totalSubtaskCount}` : `${manualProgress}%`}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="rounded bg-white px-2 py-1 text-[10px] font-black text-[#647067]">
+                      {hasSubtasks ? "子任务自动计算" : "手动维护"}
+                    </span>
+                    <span className="text-[11px] font-black text-[#2f6f73]">
+                      {hasSubtasks ? `${computedSubtaskProgress}% · ${completedSubtaskCount}/${totalSubtaskCount}` : `${manualProgress}%`}
+                    </span>
+                  </div>
                 </div>
                 {hasSubtasks ? (
                   <div>
@@ -2864,7 +2915,7 @@ function ScheduleEditorModal({
                   </div>
                 ) : (
                   <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
-                    {routineSubtasks.map((subtask) => {
+                    {routineSubtasks.map((subtask, index) => {
                       const isDone = subtask.status === "completed";
                       return (
                         <div
@@ -2891,8 +2942,36 @@ function ScheduleEditorModal({
                               {subtask.title}
                             </p>
                             <p className="text-[10px] font-semibold text-[#8a938c]">
-                              {isDone ? "已完成" : "待完成"}
+                              #{index + 1} · {isDone ? "已完成" : "待完成"}
                             </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              className="grid size-6 place-items-center rounded-md text-[#8a938c] hover:bg-[#f3f8f6] hover:text-[#2f6f73] disabled:opacity-35"
+                              disabled={index === 0}
+                              onClick={() => void onMoveSubtask?.(subtask.id, "up")}
+                              title="上移子任务"
+                              type="button"
+                            >
+                              <ArrowUp size={13} />
+                            </button>
+                            <button
+                              className="grid size-6 place-items-center rounded-md text-[#8a938c] hover:bg-[#f3f8f6] hover:text-[#2f6f73] disabled:opacity-35"
+                              disabled={index === routineSubtasks.length - 1}
+                              onClick={() => void onMoveSubtask?.(subtask.id, "down")}
+                              title="下移子任务"
+                              type="button"
+                            >
+                              <ArrowDown size={13} />
+                            </button>
+                            <button
+                              className="grid size-6 place-items-center rounded-md text-[#8a938c] hover:bg-[#fce8e6] hover:text-[#b04b4b]"
+                              onClick={() => void onDeleteSubtask?.(subtask.id)}
+                              title="删除子任务"
+                              type="button"
+                            >
+                              <Trash2 size={13} />
+                            </button>
                           </div>
                         </div>
                       );
@@ -2938,7 +3017,7 @@ function ScheduleEditorModal({
           </div>
 
           {/* 底部按钮栏 */}
-          <div className="mt-5 flex gap-2 pt-4 border-t border-[#eee8dc] shrink-0">
+          <div className="-mx-5 -mb-5 mt-4 flex shrink-0 gap-2 border-t border-[#eee8dc] bg-white px-5 py-4 shadow-[0_-8px_18px_rgba(35,53,45,0.06)]">
             <button
               className="flex-1 py-2 rounded-md font-bold text-xs bg-[#fdfaf6] text-[#b04b4b] border border-[#cfc7b6] hover:bg-[#faeaea] transition-all flex items-center justify-center gap-1"
               onClick={onDelete}

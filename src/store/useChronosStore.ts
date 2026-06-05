@@ -161,7 +161,15 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
 
   async removeTask(id) {
     const tasks = await invokeDeleteTask(id);
-    set({ tasks });
+    const validTaskIds = new Set(tasks.map((task) => task.id));
+    set({
+      tasks,
+      schedules: get().schedules.map((schedule) =>
+        schedule.task_id && !validTaskIds.has(schedule.task_id)
+          ? { ...schedule, task_id: null }
+          : schedule,
+      ),
+    });
   },
 
   async syncFlashcards(rootDir) {

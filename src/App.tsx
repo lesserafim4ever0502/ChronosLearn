@@ -24,19 +24,46 @@ function App() {
   const appWindow = useMemo(() => getCurrentWindow(), []);
 
   useEffect(() => {
+    let syncTimer: number | undefined;
+    let disposed = false;
     const bootstrap = async () => {
       try {
+        markChronosPerf("bootstrap:start");
+        markChronosPerf("database:init:start");
         await initDatabase("chronos_data");
-        await loadDueFlashcards();
-        await loadAllFlashcards();
-        // Background incremental scan of default notebook folder
-        void syncFlashcards("notebook");
+        markChronosPerf("database:init:end");
+        measureChronosPerf("database:init", "database:init:start", "database:init:end");
+
+        markChronosPerf("review:data:start");
+        await Promise.all([loadDueFlashcards(), loadAllFlashcards()]);
+        markChronosPerf("review:data:end");
+        measureChronosPerf("review:data", "review:data:start", "review:data:end");
+        markChronosPerf("bootstrap:end");
+        measureChronosPerf("bootstrap:initial", "bootstrap:start", "bootstrap:end");
+
+        syncTimer = window.setTimeout(() => {
+          if (!disposed) {
+            markChronosPerf("notebook:sync:start");
+            void syncFlashcards("notebook").finally(() => {
+              markChronosPerf("notebook:sync:end");
+              measureChronosPerf("notebook:sync", "notebook:sync:start", "notebook:sync:end");
+            });
+          }
+        }, 900);
       } catch (error) {
-        setInitError(error instanceof Error ? error.message : String(error));
+        if (!disposed) {
+          setInitError(error instanceof Error ? error.message : String(error));
+        }
       }
     };
 
     void bootstrap();
+    return () => {
+      disposed = true;
+      if (syncTimer) {
+        window.clearTimeout(syncTimer);
+      }
+    };
   }, [initDatabase, loadAllFlashcards, loadDueFlashcards, syncFlashcards]);
 
   useEffect(() => {
@@ -326,6 +353,32 @@ function App() {
       </footer>
     </main>
   );
+}
+
+function markChronosPerf(name: string) {
+  if (!import.meta.env.DEV || typeof performance === "undefined") return;
+  performance.mark(`chronos:${name}`);
+}
+
+function measureChronosPerf(label: string, start: string, end: string) {
+  if (!import.meta.env.DEV || typeof performance === "undefined") return;
+
+  const startMark = `chronos:${start}`;
+  const endMark = `chronos:${end}`;
+  const measureName = `chronos:${label}`;
+
+  try {
+    performance.measure(measureName, startMark, endMark);
+    const [entry] = performance.getEntriesByName(measureName).slice(-1);
+    if (entry) {
+      console.debug(`[ChronosPerf] ${label}: ${entry.duration.toFixed(1)}ms`);
+    }
+    performance.clearMarks(startMark);
+    performance.clearMarks(endMark);
+    performance.clearMeasures(measureName);
+  } catch {
+    // Performance marks are dev-only diagnostics; missing marks should not affect app startup.
+  }
 }
 
 function WorkspaceLoading({ label }: { label: string }) {

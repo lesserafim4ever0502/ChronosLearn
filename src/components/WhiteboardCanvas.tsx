@@ -23,6 +23,15 @@ const nodeTypes = {
   scheduleNode: CustomScheduleNode,
 };
 
+type WhiteboardNodeKind = "item" | "outline" | "task" | "schedule";
+
+const nodeKindLabels: Record<WhiteboardNodeKind, string> = {
+  item: "笔记",
+  outline: "大纲",
+  task: "任务",
+  schedule: "日程",
+};
+
 export default function WhiteboardCanvas() {
   const shouldPersistEdgesRef = useRef(false);
   const selectedNodeIdRef = useRef<string | null>(null);
@@ -34,7 +43,33 @@ export default function WhiteboardCanvas() {
   const [drilldownCards, setDrilldownCards] = useState<Flashcard[]>([]);
   const [isLoadingCards, setIsLoadingCards] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [visibleKinds, setVisibleKinds] = useState<Record<WhiteboardNodeKind, boolean>>({
+    item: true,
+    outline: true,
+    task: true,
+    schedule: true,
+  });
   const { saveNodePositions, getFlashcardsByItem, saveWhiteboardEdges, setWhiteboardSelection } = useChronosStore();
+
+  const visibleNodes = useMemo(() => (
+    nodes.filter((node) => {
+      const kind = node.data?.nodeKind as WhiteboardNodeKind | undefined;
+      return !kind || visibleKinds[kind] !== false;
+    })
+  ), [nodes, visibleKinds]);
+
+  const visibleNodeIds = useMemo(() => new Set(visibleNodes.map((node) => node.id)), [visibleNodes]);
+
+  const visibleEdges = useMemo(() => (
+    edges.filter((edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target))
+  ), [edges, visibleNodeIds]);
+
+  useEffect(() => {
+    if (selectedNodeId && !visibleNodeIds.has(selectedNodeId)) {
+      setSelectedNodeId(null);
+      setWhiteboardSelection(null);
+    }
+  }, [selectedNodeId, setWhiteboardSelection, visibleNodeIds]);
 
   useEffect(() => {
     selectedNodeIdRef.current = selectedNodeId;
@@ -56,6 +91,23 @@ export default function WhiteboardCanvas() {
     const scheduleId = selectedNodeId.replace("schedule-", "");
     return rawData.schedules.find((schedule) => schedule.id === scheduleId) ?? null;
   }, [rawData, selectedNodeId]);
+
+  const selectedBindingLabel = useMemo(() => {
+    if (!selectedSchedule || !rawData) return null;
+    if (selectedSchedule.knowledge_ref_type === "outline" && selectedSchedule.knowledge_ref_id) {
+      const outline = rawData.outlines.find((candidate) => candidate.id === selectedSchedule.knowledge_ref_id);
+      return outline ? `绑定大纲：H${outline.level} ${outline.title}` : "绑定大纲已失效";
+    }
+    if (selectedSchedule.knowledge_ref_type === "item" && selectedSchedule.knowledge_ref_id) {
+      const item = rawData.items.find((candidate) => candidate.id === selectedSchedule.knowledge_ref_id);
+      return item ? `绑定整本笔记：${item.title ?? item.id}` : "绑定笔记已失效";
+    }
+    if (selectedSchedule.task_id) {
+      const task = rawData.tasks.find((candidate) => candidate.id === selectedSchedule.task_id);
+      return task ? `绑定任务：${task.title}` : "绑定任务已失效";
+    }
+    return "未绑定知识或任务";
+  }, [rawData, selectedSchedule]);
 
   const loadWhiteboardData = useCallback(async () => {
     setIsRefreshing(true);
@@ -156,11 +208,40 @@ export default function WhiteboardCanvas() {
             <RefreshCw className={isRefreshing ? "animate-spin" : ""} size={13} />
           </button>
         </div>
+        <div className="absolute bottom-5 left-4 z-10 rounded-lg border border-[#d9d2c3] bg-[#fffdf9]/95 p-3 text-[11px] font-bold text-[#647067] shadow-sm backdrop-blur">
+          <div className="mb-2 text-xs font-black text-[#23352d]">关系图例</div>
+          <div className="space-y-1.5">
+            <LegendLine color="#8a938c" label="笔记 -> 大纲" />
+            <LegendLine color="#bc5f4d" label="大纲/复习 -> 日程" />
+            <LegendLine color="#2f6f73" label="任务 -> 日程 / 子任务" />
+          </div>
+        </div>
+        <div className="absolute left-4 top-16 z-10 flex flex-wrap gap-1.5 rounded-lg border border-[#d9d2c3] bg-[#fffdf9]/95 p-2 text-[11px] font-black text-[#647067] shadow-sm backdrop-blur">
+          {(Object.keys(nodeKindLabels) as WhiteboardNodeKind[]).map((kind) => (
+            <button
+              className={`rounded-md border px-2 py-1 transition ${
+                visibleKinds[kind]
+                  ? "border-[#2f6f73]/30 bg-[#f3f8f6] text-[#2f6f73]"
+                  : "border-[#e5ded1] bg-white text-[#8a938c]"
+              }`}
+              key={kind}
+              onClick={() => {
+                setVisibleKinds((current) => ({
+                  ...current,
+                  [kind]: !current[kind],
+                }));
+              }}
+              type="button"
+            >
+              {nodeKindLabels[kind]}
+            </button>
+          ))}
+        </div>
 
         <ReactFlow
-          edges={edges}
+          edges={visibleEdges}
           fitView
-          nodes={nodes}
+          nodes={visibleNodes}
           nodeTypes={nodeTypes}
           nodesDraggable
           onConnect={onConnect}
@@ -243,7 +324,7 @@ export default function WhiteboardCanvas() {
             <h3 className="mt-1 text-base font-black">{selectedSchedule.title}</h3>
             <p className="mt-2 text-xs font-semibold text-[#647067]">{formatScheduleTime(selectedSchedule)}</p>
             <p className="mt-2 text-xs font-semibold text-[#647067]">
-              {selectedSchedule.item_id ? "已绑定笔记节点" : "未绑定笔记，可从知识库拖入日历形成学习计划。"}
+              {selectedBindingLabel ?? "未绑定知识或任务"}
             </p>
               </section>
             ) : null}
@@ -338,6 +419,7 @@ function buildLearningPlanGraph(data: WhiteboardData) {
       data: {
         label: item.title ?? item.id,
         subtitle: isScheduled ? "已排入学习计划" : "未安排",
+        nodeKind: "item",
         cardCount: item.card_count ?? 0,
         dueCount: item.due_count ?? 0,
         hasManualPosition: item.x !== undefined && item.y !== undefined,
@@ -358,6 +440,7 @@ function buildLearningPlanGraph(data: WhiteboardData) {
         data: {
           label: outline.title,
           subtitle: `H${outline.level} 大纲`,
+          nodeKind: "outline",
           cardCount: outline.card_count ?? 0,
           dueCount: outline.due_count ?? 0,
           hasManualPosition: outline.x !== undefined && outline.y !== undefined,
@@ -383,6 +466,10 @@ function buildLearningPlanGraph(data: WhiteboardData) {
       data: {
         label: task.title,
         subtitle: `任务进度 ${task.progress}%`,
+        nodeKind: "task",
+        progress: task.progress,
+        completedSubtasks: task.completed_subtasks,
+        totalSubtasks: task.total_subtasks,
         status: task.status,
         hasManualPosition: false,
       },
@@ -411,6 +498,7 @@ function buildLearningPlanGraph(data: WhiteboardData) {
       },
       data: {
         label: schedule.title,
+        nodeKind: "schedule",
         scheduleType: schedule.type,
         subtitle: formatScheduleTime(schedule),
         status: schedule.status,
@@ -470,6 +558,15 @@ function ScheduleSummary({ schedule }: { schedule: WhiteboardSchedule }) {
         ) : null}
       </div>
       <p className="mt-2 text-[11px] font-semibold text-[#647067]">{formatScheduleTime(schedule)}</p>
+    </div>
+  );
+}
+
+function LegendLine({ color, label }: { color: string; label: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="h-0.5 w-8 rounded-full" style={{ backgroundColor: color }} />
+      <span>{label}</span>
     </div>
   );
 }

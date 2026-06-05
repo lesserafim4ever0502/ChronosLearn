@@ -32,6 +32,7 @@ export default function CardReviewSession() {
     syncSummary,
     selectedReviewItemId,
     setSelectedReviewItemId,
+    outlines,
   } = useChronosStore();
   const [showAnswer, setShowAnswer] = useState(false);
   const [currentCardId, setCurrentCardId] = useState<string | null>(null);
@@ -41,6 +42,16 @@ export default function CardReviewSession() {
   const [ratingStats, setRatingStats] = useState<Record<number, number>>({ 1: 0, 2: 0, 3: 0, 4: 0 });
 
   const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
+  const outlineById = useMemo(() => new Map(outlines.map((outline) => [outline.id, outline])), [outlines]);
+  const outlinesByItem = useMemo(() => {
+    const groups = new Map<string, typeof outlines>();
+    outlines.forEach((outline) => {
+      const group = groups.get(outline.item_id) ?? [];
+      group.push(outline);
+      groups.set(outline.item_id, group);
+    });
+    return groups;
+  }, [outlines]);
   const dueIds = useMemo(() => new Set(dueFlashcards.map((card) => card.id)), [dueFlashcards]);
 
   const filteredCards = useMemo(() => (
@@ -78,6 +89,7 @@ export default function CardReviewSession() {
     [allFlashcards, currentCard],
   );
   const currentItemDueCount = currentItem?.due_count ?? currentItemCards.filter((card) => dueIds.has(card.id)).length;
+  const currentItemOutlines = currentCard ? outlinesByItem.get(currentCard.item_id) ?? [] : [];
   const todayReviewed = useMemo(
     () => allFlashcards.filter((card) => isToday(card.last_review)).length,
     [allFlashcards],
@@ -231,6 +243,11 @@ export default function CardReviewSession() {
                           <div className="flex items-center gap-2 text-xs font-black text-[#8a938c]">
                             <span>#{index + 1}</span>
                             {dueIds.has(card.id) ? <span className="text-[#bc5f4d]">DUE</span> : <span>DONE</span>}
+                            {card.outline_id && outlineById.get(card.outline_id) ? (
+                              <span className="min-w-0 truncate rounded bg-[#fffaf5] px-1.5 py-0.5 text-[#bc5f4d]">
+                                {outlineById.get(card.outline_id)?.title}
+                              </span>
+                            ) : null}
                           </div>
                           <p className="mt-1 line-clamp-2 text-sm font-bold leading-snug">{card.front}</p>
                         </button>
@@ -358,6 +375,19 @@ export default function CardReviewSession() {
               <p className="mt-0.5 text-base font-black text-[#bc5f4d]">{currentItemDueCount}</p>
             </div>
           </div>
+          {currentItemOutlines.length > 0 ? (
+            <div className="mt-3 rounded-md border border-[#eee8dc] bg-[#fbfaf7] p-2">
+              <p className="mb-2 text-[10px] font-black uppercase tracking-wide text-[#8a938c]">大纲进度</p>
+              <div className="max-h-32 space-y-1 overflow-y-auto pr-1">
+                {currentItemOutlines.slice(0, 6).map((outline) => (
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded bg-white px-2 py-1.5 text-[11px] font-bold" key={outline.id}>
+                    <span className="truncate text-[#435047]">H{outline.level} {outline.title}</span>
+                    <span className="shrink-0 text-[#bc5f4d]">待 {outline.due_count ?? 0}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </section>
 
         <section className={`rounded-lg border p-3 shadow-sm ${scanStatus?.startsWith("同步失败") ? "border-[#f0c9c1] bg-[#fffaf5]" : "border-[#d9d2c3] bg-white"}`}>

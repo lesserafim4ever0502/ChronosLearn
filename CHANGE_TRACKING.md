@@ -1,5 +1,75 @@
 # Change Tracking
 
+Timestamp: 2026-06-05 12:40:25 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `src/components/CalendarGrid.tsx`: L1-2936 -> L1-3015, +115 -36
+- `CHANGELOG.md`: L1-203 -> L1-219, +16 -0
+- `CHANGE_TRACKING.md`: L1-199 -> L1-244, +70 -0
+
+---
+
+Timestamp: 2026-06-05 12:19:12 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `.gitignore`: L1-23 -> L1-25, +2 -0
+- `src/App.tsx`: L1-397 -> L1-444, +58 -5
+- `src/store/useChronosStore.ts`: L1-264 -> L1-272, +9 -1
+- `CHANGELOG.md`: L1-203 -> L1-217, +14 -0
+- `CHANGE_TRACKING.md`: L1-226 -> L1-242, +16 -0
+- `src-tauri/.dev_env/chronos_data/metadata.db-shm`: tracked SQLite runtime artifact removed from Git index; binary sidecar retained locally.
+- `src-tauri/.dev_env/chronos_data/metadata.db-wal`: tracked SQLite runtime artifact removed from Git index; binary sidecar retained locally.
+
+---
+
+Timestamp: 2026-06-05 11:32:01 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `src/components/CalendarGrid.tsx`: L1-3226 -> L1-3232, +109 -31
+- `src/App.tsx`: L1-433 -> L1-450, +17 -5
+- `src-tauri/tauri.conf.json`: L1-40 -> L1-40, +1 -1
+- `CHANGELOG.md`: L1-220 -> L1-224, +4 -0
+- `CHANGE_TRACKING.md`: L1-308 -> L1-322, +14 -0
+
+---
+
+Timestamp: 2026-06-04 12:51:23 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `src/components/CalendarGrid.tsx`: L1-3185 -> L1-3226, +87 -15
+- `src/components/WhiteboardCanvas.tsx`: L1-527 -> L1-583, +100 -3
+- `CHANGELOG.md`: L1-218 -> L1-220, +2 -0
+- `CHANGE_TRACKING.md`: L1-295 -> L1-308, +13 -0
+
+---
+
+Timestamp: 2026-06-03 19:23:26 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `src/components/CalendarGrid.tsx`: L1-3154 -> L1-3185, +46 -15
+- `src/components/CardReviewSession.tsx`: L1-411 -> L1-441, +30 -0
+- `src/components/WhiteboardCanvas.tsx`: L1-486 -> L1-527, +42 -1
+- `src/components/WhiteboardCustomNodes.tsx`: L1-71 -> L1-93, +27 -5
+- `CHANGELOG.md`: L1-216 -> L1-218, +2 -0
+- `CHANGE_TRACKING.md`: L1-280 -> L1-295, +15 -0
+
+---
+
 Timestamp: 2026-06-03 14:46:18 CST (UTC+08:00)
 
 Realtime source checked: web time lookup for UTC+08:00, cross-checked with local system time.

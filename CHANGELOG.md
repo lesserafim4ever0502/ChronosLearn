@@ -35,6 +35,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- EN: Stopped versioning SQLite WAL/SHM runtime artifacts under the Tauri dev database directory and ignored regenerated sidecar files.
+- ZH: 停止跟踪 Tauri 开发数据库目录下的 SQLite WAL/SHM 运行期产物，并忽略后续重新生成的辅助文件。
+- EN: Added development-only startup performance measurements for database initialization, initial review data loading, and deferred notebook mirror sync.
+- ZH: 新增仅开发环境启用的启动性能计时，覆盖数据库初始化、首屏复习数据加载和延迟 notebook 镜像同步。
+- EN: Improved startup and task editing behavior by deferring notebook mirror sync until after initial data load, disabling transparent startup windows, clamping task editor height, and clearing legacy task cache after migration.
+- ZH: 优化启动与任务编辑体验：notebook 镜像同步延后到首屏数据加载后执行，关闭透明启动窗口，限制任务编辑器高度，并在迁移后清理旧任务缓存。
+- EN: Advanced the next planning phase with sortable subtasks in the task editor and node-kind filters on the learning-plan whiteboard.
+- ZH: 推进下一阶段规划体验：任务编辑器支持子任务上移/下移排序，学习计划白板支持按节点类型筛选。
+- EN: Enhanced task editing, knowledge outline previews, review context, and whiteboard relationship labels so tasks, outlines, schedules, and flashcards are presented as connected learning-plan units.
+- ZH: 增强任务编辑、知识库大纲预览、复习上下文与白板关系标注，使任务、大纲、日程和闪卡以连贯的学习计划单元呈现。
 - EN: Redesigned the review detail metrics and sync summary blocks with clearer visual hierarchy, distinct tones, and surfaced sync error details.
 - ZH: 重设计复习页右侧当前笔记指标与同步摘要块，增强视觉层级、状态色区分，并展示真实同步错误详情。
 - EN: Changed notebook knowledge previews from hover-triggered popovers to right-click previews, preserving left-click outline expansion and drag behavior.
@@ -108,6 +118,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- EN: Fixed knowledge outline drag previews so cloned cards no longer keep hierarchy indentation or extra wrapper padding that caused left-side blank space.
+- ZH: 修复知识库大纲拖拽预览，克隆卡片不再保留层级缩进和额外外层内边距，避免左侧出现空白。
+- EN: Cleared stale task bindings from the active schedule view after task deletion so removed tasks cannot continue through dangling UI references.
+- ZH: 删除任务后同步清理当前日程视图中的失效任务绑定，避免已删除任务通过悬空 UI 引用继续残留。
+- EN: Fixed task editor clipping near the app footer and prevented deleted tasks from being recreated by stale legacy localStorage routine-task data.
+- ZH: 修复任务属性配置浮窗靠近底部状态栏时被裁切的问题，并避免旧 localStorage 任务缓存导致已删除任务重新出现。
 - EN: Fixed the calendar vertical scrolling boundary by making the calendar workspace a full-height flex container and forcing the time-axis body to keep a visible vertical scrollbar.
 - ZH: 修复日历竖向滚动边界：将日历工作区设为完整高度 flex 容器，并强制时间刻度主体保留可见竖向滚动条。
 - EN: Fixed the calendar body so horizontal scrollbars are fully disabled, vertical scrolling remains available, and the Now capsule renders from a stable overlay layer.
