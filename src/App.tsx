@@ -1,13 +1,16 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { Brain, CalendarDays, Copy, Database, Download, Focus, Network, Minus, RotateCcw, Square, X } from "lucide-react";
+import { Brain, CalendarDays, Copy, Database, Download, Focus, Network, Minus, RotateCcw, Settings, Square, X } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
 import CalendarGrid from "./components/CalendarGrid";
 import { TaskIcon, PomodoroIcon } from "./components/icons";
 import FocusTimer from "./components/FocusTimer";
+import SettingsPanel from "./components/SettingsPanel";
 import { useChronosStore } from "./store/useChronosStore";
+import { useSettingsStore, resolveThemeMode } from "./store/useSettingsStore";
+import { translate } from "./i18n";
 import {
   createDataExport,
   getDataProtectionStatus,
@@ -16,13 +19,16 @@ import {
   type Schedule,
 } from "./utils/tauriBridge";
 
-type ViewMode = "calendar" | "whiteboard" | "review";
+type ViewMode = "calendar" | "whiteboard" | "review" | "settings";
 const reminderStorageKey = "chronoslearn.notifiedSchedules";
 const CardReviewSession = lazy(() => import("./components/CardReviewSession"));
 const WhiteboardCanvas = lazy(() => import("./components/WhiteboardCanvas"));
 
 function App() {
-  const [mode, setMode] = useState<ViewMode>("calendar");
+  const { language, theme, defaultView, scheduleReminders, compactMode, performanceDiagnostics } = useSettingsStore();
+  const t = (key: string) => translate(language, key);
+  const [resolvedTheme, setResolvedTheme] = useState(() => resolveThemeMode(theme));
+  const [mode, setMode] = useState<ViewMode>(defaultView);
   const [focusScheduleId, setFocusScheduleId] = useState<string | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
   const [isWindowMaximized, setIsWindowMaximized] = useState(false);
@@ -33,30 +39,45 @@ function App() {
   const appWindow = useMemo(() => getCurrentWindow(), []);
 
   useEffect(() => {
+    const applyTheme = () => {
+      const nextTheme = resolveThemeMode(theme);
+      setResolvedTheme(nextTheme);
+      document.documentElement.dataset.theme = nextTheme;
+      document.documentElement.lang = language;
+      document.documentElement.dataset.compact = compactMode ? "true" : "false";
+    };
+
+    applyTheme();
+    const media = window.matchMedia?.("(prefers-color-scheme: dark)");
+    media?.addEventListener("change", applyTheme);
+    return () => media?.removeEventListener("change", applyTheme);
+  }, [compactMode, language, theme]);
+
+  useEffect(() => {
     let syncTimer: number | undefined;
     let disposed = false;
     const bootstrap = async () => {
       try {
-        markChronosPerf("bootstrap:start");
-        markChronosPerf("database:init:start");
+        if (performanceDiagnostics) markChronosPerf("bootstrap:start");
+        if (performanceDiagnostics) markChronosPerf("database:init:start");
         await initDatabase("chronos_data");
-        markChronosPerf("database:init:end");
-        measureChronosPerf("database:init", "database:init:start", "database:init:end");
+        if (performanceDiagnostics) markChronosPerf("database:init:end");
+        if (performanceDiagnostics) measureChronosPerf("database:init", "database:init:start", "database:init:end");
 
-        markChronosPerf("review:data:start");
+        if (performanceDiagnostics) markChronosPerf("review:data:start");
         await Promise.all([loadDueFlashcards(), loadAllFlashcards()]);
-        markChronosPerf("review:data:end");
-        measureChronosPerf("review:data", "review:data:start", "review:data:end");
-        markChronosPerf("bootstrap:end");
-        measureChronosPerf("bootstrap:initial", "bootstrap:start", "bootstrap:end");
+        if (performanceDiagnostics) markChronosPerf("review:data:end");
+        if (performanceDiagnostics) measureChronosPerf("review:data", "review:data:start", "review:data:end");
+        if (performanceDiagnostics) markChronosPerf("bootstrap:end");
+        if (performanceDiagnostics) measureChronosPerf("bootstrap:initial", "bootstrap:start", "bootstrap:end");
         void refreshDataProtectionStatus(setDataStatus);
 
         syncTimer = window.setTimeout(() => {
           if (!disposed) {
-            markChronosPerf("notebook:sync:start");
+            if (performanceDiagnostics) markChronosPerf("notebook:sync:start");
             void syncFlashcards("notebook").finally(() => {
-              markChronosPerf("notebook:sync:end");
-              measureChronosPerf("notebook:sync", "notebook:sync:start", "notebook:sync:end");
+              if (performanceDiagnostics) markChronosPerf("notebook:sync:end");
+              if (performanceDiagnostics) measureChronosPerf("notebook:sync", "notebook:sync:start", "notebook:sync:end");
             });
           }
         }, 900);
@@ -74,7 +95,7 @@ function App() {
         window.clearTimeout(syncTimer);
       }
     };
-  }, [initDatabase, loadAllFlashcards, loadDueFlashcards, syncFlashcards]);
+  }, [initDatabase, loadAllFlashcards, loadDueFlashcards, performanceDiagnostics, syncFlashcards]);
 
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
@@ -139,6 +160,8 @@ function App() {
 
   useEffect(() => {
     const checkDueSchedules = () => {
+      if (!scheduleReminders) return;
+
       const notified = readNotifiedScheduleIds();
       const now = Date.now();
       let changed = false;
@@ -152,7 +175,7 @@ function App() {
 
         notified.add(schedule.id);
         changed = true;
-        void showScheduleReminder(schedule);
+        void showScheduleReminder(schedule, t("notification.scheduleTitle"));
       });
 
       if (changed) {
@@ -163,7 +186,7 @@ function App() {
     checkDueSchedules();
     const intervalId = window.setInterval(checkDueSchedules, 15_000);
     return () => window.clearInterval(intervalId);
-  }, [schedules]);
+  }, [language, scheduleReminders, schedules]);
 
   const selectedSchedule = useMemo(
     () => schedules.find((schedule) => schedule.id === focusScheduleId) ?? null,
@@ -175,10 +198,10 @@ function App() {
     setDataActionMessage(null);
     try {
       const result = await createDataExport();
-      setDataActionMessage(`已导出: ${compactPath(result.export_path)}`);
+      setDataActionMessage(`${t("db.exported")}: ${compactPath(result.export_path)}`);
       await refreshDataProtectionStatus(setDataStatus);
     } catch (error) {
-      setDataActionMessage(`导出失败: ${error instanceof Error ? error.message : String(error)}`);
+      setDataActionMessage(`${t("db.exportFailed")}: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setDataActionBusy(null);
     }
@@ -188,75 +211,85 @@ function App() {
     const latestBackup = dataStatus?.latest_backup;
     if (!latestBackup) return;
 
-    const confirmed = window.confirm("恢复最新备份会替换当前数据库。系统会先创建恢复前安全备份，然后刷新应用。继续？");
+    const confirmed = window.confirm(t("db.restoreConfirm"));
     if (!confirmed) return;
 
     setDataActionBusy("restore");
     setDataActionMessage(null);
     try {
       const safetyBackup = await restoreDataBackup(latestBackup.path);
-      setDataActionMessage(`已恢复，安全备份: ${compactPath(safetyBackup)}`);
+      setDataActionMessage(`${t("db.restored")}: ${compactPath(safetyBackup)}`);
       window.setTimeout(() => window.location.reload(), 500);
     } catch (error) {
-      setDataActionMessage(`恢复失败: ${error instanceof Error ? error.message : String(error)}`);
+      setDataActionMessage(`${t("db.restoreFailed")}: ${error instanceof Error ? error.message : String(error)}`);
       setDataActionBusy(null);
     }
   };
 
   return (
-    <main className="chronos-shell text-[#17201b] h-screen overflow-hidden flex flex-col rounded-xl border border-[#d9d2c3] shadow-2xl bg-[#fffdf9]">
+    <main className={`chronos-shell app-shell h-screen overflow-hidden flex flex-col rounded-xl border shadow-2xl ${resolvedTheme === "dark" ? "theme-dark" : ""}`}>
       {/* 顶部高端水平导航栏 / 自定义标题栏 */}
       <header
         data-tauri-drag-region
-        className="relative flex h-14 shrink-0 items-center justify-between border-b border-[#d9d2c3] bg-[#fbfaf7]/95 px-4 shadow-sm z-30 backdrop-blur select-none"
+        className="app-header relative flex h-14 shrink-0 items-center justify-between border-b px-4 shadow-sm z-30 backdrop-blur select-none"
       >
         {/* 左侧：品牌 Logo 及定位说明 */}
         <div data-tauri-drag-region className="flex items-center gap-3">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-[#23352d] text-white shadow-md shadow-[#23352d]/10 pointer-events-none">
+          <div className="flex size-8 items-center justify-center rounded-lg bg-[var(--chronos-strong)] text-white shadow-md shadow-[#23352d]/10 pointer-events-none">
             <Brain size={18} />
           </div>
           <div data-tauri-drag-region>
-            <div data-tauri-drag-region className="text-sm font-black tracking-tight text-[#23352d] flex items-center gap-1.5 leading-none">
+            <div data-tauri-drag-region className="text-sm font-black tracking-tight text-[var(--chronos-strong)] flex items-center gap-1.5 leading-none">
               ChronosLearn
               <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#2f6f73]/10 text-[#2f6f73] select-none pointer-events-none">MVP</span>
             </div>
-            <p data-tauri-drag-region className="hidden md:block text-[9.5px] font-semibold text-[#647067] mt-1 select-none pointer-events-none">
-              本地优先的时间块与主动回忆工作台
+            <p data-tauri-drag-region className="hidden md:block text-[9.5px] font-semibold text-[var(--chronos-muted)] mt-1 select-none pointer-events-none">
+              {t("app.subtitle")}
             </p>
           </div>
         </div>
 
         {/* 中间：全站工作空间选项卡 (绝对定位完美居中) */}
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex rounded-md border border-[#cfc7b6] bg-[#fffdf9] p-0.5 shadow-inner">
+        <div className="app-tabs absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex rounded-md border p-0.5 shadow-inner">
           <button
             className={`inline-flex items-center gap-1.5 rounded px-4 py-1 text-xs font-bold transition-all duration-200 ${
-              mode === "calendar" ? "bg-[#23352d] text-white shadow-sm" : "text-[#435047] hover:bg-[#eee8dc]"
+              mode === "calendar" ? "bg-[var(--chronos-strong)] text-white shadow-sm" : "text-[var(--chronos-text-soft)] hover:bg-[var(--chronos-hover)]"
             }`}
             onClick={() => setMode("calendar")}
             type="button"
           >
             <CalendarDays size={14} />
-            <span>时间块</span>
+            <span>{t("nav.calendar")}</span>
           </button>
           <button
             className={`inline-flex items-center gap-1.5 rounded px-4 py-1 text-xs font-bold transition-all duration-200 ${
-              mode === "review" ? "bg-[#23352d] text-white shadow-sm" : "text-[#435047] hover:bg-[#eee8dc]"
+              mode === "review" ? "bg-[var(--chronos-strong)] text-white shadow-sm" : "text-[var(--chronos-text-soft)] hover:bg-[var(--chronos-hover)]"
             }`}
             onClick={() => setMode("review")}
             type="button"
           >
             <Focus size={14} />
-            <span>复习会话</span>
+            <span>{t("nav.review")}</span>
           </button>
           <button
             className={`inline-flex items-center gap-1.5 rounded px-4 py-1.5 text-xs font-bold transition-all duration-200 ${
-              mode === "whiteboard" ? "bg-[#23352d] text-white shadow-sm" : "text-[#435047] hover:bg-[#eee8dc]"
+              mode === "whiteboard" ? "bg-[var(--chronos-strong)] text-white shadow-sm" : "text-[var(--chronos-text-soft)] hover:bg-[var(--chronos-hover)]"
             }`}
             onClick={() => setMode("whiteboard")}
             type="button"
           >
             <Network size={14} />
-            <span>概念白板</span>
+            <span>{t("nav.whiteboard")}</span>
+          </button>
+          <button
+            className={`inline-flex items-center gap-1.5 rounded px-4 py-1.5 text-xs font-bold transition-all duration-200 ${
+              mode === "settings" ? "bg-[var(--chronos-strong)] text-white shadow-sm" : "text-[var(--chronos-text-soft)] hover:bg-[var(--chronos-hover)]"
+            }`}
+            onClick={() => setMode("settings")}
+            type="button"
+          >
+            <Settings size={14} />
+            <span>{t("nav.settings")}</span>
           </button>
         </div>
 
@@ -265,7 +298,7 @@ function App() {
           {/* 窗口控制按钮 */}
           <div className="flex items-center gap-1">
             <button
-              className="inline-flex items-center justify-center size-9 rounded-md hover:bg-[#eee8dc] text-[#435047] transition-colors"
+              className="inline-flex items-center justify-center size-9 rounded-md hover:bg-[var(--chronos-hover)] text-[var(--chronos-text-soft)] transition-colors"
               onClick={() => appWindow?.minimize()}
               tabIndex={-1}
               type="button"
@@ -273,7 +306,7 @@ function App() {
               <Minus size={16} />
             </button>
             <button
-              className="inline-flex items-center justify-center size-9 rounded-md text-[#435047] hover:bg-[#eee8dc] transition-colors"
+              className="inline-flex items-center justify-center size-9 rounded-md text-[var(--chronos-text-soft)] hover:bg-[var(--chronos-hover)] transition-colors"
               onClick={async () => {
                 await appWindow?.toggleMaximize();
                 try {
@@ -283,13 +316,13 @@ function App() {
                 }
               }}
               tabIndex={-1}
-              title={isWindowMaximized ? "还原窗口" : "最大化窗口"}
+              title={isWindowMaximized ? t("window.restore") : t("window.maximize")}
               type="button"
             >
               {isWindowMaximized ? <Copy size={14} /> : <Square size={14} />}
             </button>
             <button
-              className="inline-flex items-center justify-center size-9 rounded-md hover:bg-[#bc5f4d] hover:text-white text-[#435047] transition-colors"
+              className="inline-flex items-center justify-center size-9 rounded-md hover:bg-[#bc5f4d] hover:text-white text-[var(--chronos-text-soft)] transition-colors"
               onClick={() => appWindow?.close()}
               tabIndex={-1}
               type="button"
@@ -311,7 +344,7 @@ function App() {
         {mode === "review" ? (
           <div className="workspace-view workspace-view-review bg-[#fffdf9]">
             <div className="h-full w-full">
-              <Suspense fallback={<WorkspaceLoading label="正在载入复习会话" />}>
+              <Suspense fallback={<WorkspaceLoading label={t("loading.review")} />}>
                 <CardReviewSession />
               </Suspense>
             </div>
@@ -320,9 +353,21 @@ function App() {
 
         {mode === "whiteboard" ? (
           <div className="workspace-view workspace-view-whiteboard relative bg-[#fbfaf7]">
-            <Suspense fallback={<WorkspaceLoading label="正在载入概念白板" />}>
+            <Suspense fallback={<WorkspaceLoading label={t("loading.whiteboard")} />}>
               <WhiteboardCanvas />
             </Suspense>
+          </div>
+        ) : null}
+
+        {mode === "settings" ? (
+          <div className="workspace-view workspace-view-settings">
+            <SettingsPanel
+              dataStatus={dataStatus}
+              dataActionBusy={dataActionBusy}
+              dataActionMessage={dataActionMessage}
+              onCreateDataExport={handleCreateDataExport}
+              onRestoreLatestBackup={handleRestoreLatestBackup}
+            />
           </div>
         ) : null}
       </div>
@@ -332,20 +377,26 @@ function App() {
         <IconModeButton
           active={mode === "calendar"}
           icon={<CalendarDays size={17} />}
-          label="时间块"
+          label={t("nav.calendar")}
           onClick={() => setMode("calendar")}
         />
         <IconModeButton
           active={mode === "review"}
           icon={<Focus size={17} />}
-          label="复习"
+          label={t("nav.review.short")}
           onClick={() => setMode("review")}
         />
         <IconModeButton
           active={mode === "whiteboard"}
           icon={<Network size={17} />}
-          label="白板"
+          label={t("nav.whiteboard.short")}
           onClick={() => setMode("whiteboard")}
+        />
+        <IconModeButton
+          active={mode === "settings"}
+          icon={<Settings size={17} />}
+          label={t("nav.settings")}
+          onClick={() => setMode("settings")}
         />
       </div>
 
@@ -357,39 +408,39 @@ function App() {
       ) : null}
 
       {/* 底部高端低调且无冲突的状态栏 */}
-      <footer className="hidden sm:flex h-7 shrink-0 items-center justify-between border-t border-[#d9d2c3] bg-[#fbfaf7]/90 px-4 text-[10px] text-[#647067] font-semibold select-none z-30 backdrop-blur">
+      <footer className="app-footer hidden sm:flex h-7 shrink-0 items-center justify-between border-t px-4 text-[10px] font-semibold select-none z-30 backdrop-blur">
         {/* 左侧：数据库健康状态指示徽章 */}
         <div className="flex items-center gap-2">
-          <div className="group relative flex items-center gap-1.5 cursor-help select-none text-[#23352d] bg-[#2f6f73]/5 px-2 py-0.5 rounded border border-[#2f6f73]/15">
+          <div className="group relative flex items-center gap-1.5 cursor-help select-none text-[var(--chronos-strong)] bg-[#2f6f73]/5 px-2 py-0.5 rounded border border-[#2f6f73]/15">
             <Database size={10} className="text-[#2f6f73]" />
             <span className="text-[9.5px] font-bold">SQLite WAL</span>
             <span className="flex h-1.5 w-1.5 rounded-full bg-green-600 animate-pulse" />
 
             {/* 数据库浮层悬停 Tooltip (修改为向顶部弹出，防止溢出屏幕) */}
-            <div className="absolute left-0 bottom-full mb-2 w-[360px] p-4 rounded-xl border border-[#d9d2c3] bg-white text-left text-xs font-medium text-[#435047] shadow-2xl opacity-0 scale-95 origin-bottom-left group-hover:opacity-100 group-hover:scale-100 pointer-events-none group-hover:pointer-events-auto transition-all duration-200 z-50">
-              <p className="font-bold text-[#23352d] mb-1">SQLite 本地数据库</p>
-              <p className="text-[#647067] leading-relaxed font-medium">
-                当前运行于 OS 系统应用数据目录下的 SQLite WAL 数据库，支持高频极速写入。后续版本将无缝整合 Drag2Note 真实共享库。
+            <div className="data-popover absolute left-0 bottom-full mb-2 w-[360px] p-4 rounded-xl border text-left text-xs font-medium shadow-2xl opacity-0 scale-95 origin-bottom-left group-hover:opacity-100 group-hover:scale-100 pointer-events-none group-hover:pointer-events-auto transition-all duration-200 z-50">
+              <p className="font-bold text-[var(--chronos-strong)] mb-1">{t("db.title")}</p>
+              <p className="text-[var(--chronos-muted)] leading-relaxed font-medium">
+                {t("db.description")}
               </p>
               {initError ? (
                 <p className="mt-2 text-red-600 border-t border-red-100 pt-1.5 font-bold">
-                  连接错误: {initError}
+                  {t("db.error")}: {initError}
                 </p>
               ) : (
                 <p className="mt-2 text-green-600 border-t border-green-100 pt-1.5 font-bold flex items-center gap-1">
-                  ● 数据库就绪，连接正常
+                  ● {t("db.ready")}
                 </p>
               )}
-              <div className="mt-3 grid gap-1.5 border-t border-[#e5ded1] pt-2 text-[11px] text-[#647067]">
-                <DataStatusLine label="Schema" value={dataStatus ? `${dataStatus.schema_version}/${dataStatus.latest_schema_version}` : "读取中"} />
-                <DataStatusLine label="完整性" value={dataStatus ? (dataStatus.integrity_ok ? "正常" : "异常") : "读取中"} tone={dataStatus?.integrity_ok === false ? "danger" : "normal"} />
-                <DataStatusLine label="备份" value={dataStatus ? `${dataStatus.backup_count} 个` : "读取中"} />
-                <DataStatusLine label="路径" value={dataStatus ? compactPath(dataStatus.db_path) : "读取中"} />
+              <div className="mt-3 grid gap-1.5 border-t border-[var(--chronos-border)] pt-2 text-[11px] text-[var(--chronos-muted)]">
+                <DataStatusLine label={t("db.schema")} value={dataStatus ? `${dataStatus.schema_version}/${dataStatus.latest_schema_version}` : t("db.loading")} />
+                <DataStatusLine label={t("db.integrity")} value={dataStatus ? (dataStatus.integrity_ok ? t("db.integrity.ok") : t("db.integrity.bad")) : t("db.loading")} tone={dataStatus?.integrity_ok === false ? "danger" : "normal"} />
+                <DataStatusLine label={t("db.backups")} value={dataStatus ? `${dataStatus.backup_count}${t("db.countSuffix")}` : t("db.loading")} />
+                <DataStatusLine label={t("db.path")} value={dataStatus ? compactPath(dataStatus.db_path) : t("db.loading")} />
                 {dataStatus?.latest_backup ? (
-                  <DataStatusLine label="最新备份" value={compactPath(dataStatus.latest_backup.path)} />
+                  <DataStatusLine label={t("db.latestBackup")} value={compactPath(dataStatus.latest_backup.path)} />
                 ) : null}
                 {dataStatus?.legacy_candidates.length ? (
-                  <DataStatusLine label="旧目录候选" value={`${dataStatus.legacy_candidates.length} 个`} tone="warn" />
+                  <DataStatusLine label={t("db.legacyCandidates")} value={`${dataStatus.legacy_candidates.length}${t("db.countSuffix")}`} tone="warn" />
                 ) : null}
               </div>
               <div className="mt-3 flex items-center gap-2">
@@ -400,7 +451,7 @@ function App() {
                   type="button"
                 >
                   <Download size={12} />
-                  {dataActionBusy === "export" ? "导出中" : "导出"}
+                  {dataActionBusy === "export" ? t("db.exporting") : t("db.export")}
                 </button>
                 <button
                   className="inline-flex items-center gap-1 rounded border border-[#bc5f4d]/25 bg-[#bc5f4d]/5 px-2 py-1 text-[11px] font-black text-[#bc5f4d] hover:bg-[#bc5f4d]/10 disabled:opacity-50"
@@ -409,7 +460,7 @@ function App() {
                   type="button"
                 >
                   <RotateCcw size={12} />
-                  {dataActionBusy === "restore" ? "恢复中" : "恢复最新备份"}
+                  {dataActionBusy === "restore" ? t("db.restoring") : t("db.restoreLatest")}
                 </button>
               </div>
               {dataActionMessage ? (
@@ -424,10 +475,10 @@ function App() {
         {/* 右侧：统计徽章 */}
         <div className="flex items-center gap-3">
           <span className="text-[9.5px] px-2 py-0.5 rounded bg-[#2f6f73]/5 border border-[#2f6f73]/10 text-[#2f6f73] select-none pointer-events-none flex items-center gap-1">
-            <TaskIcon size={12} className="text-[#2f6f73]" /> {schedules.length} 时间块
+            <TaskIcon size={12} className="text-[#2f6f73]" /> {schedules.length} {t("status.blocks")}
           </span>
           <span className="text-[9.5px] px-2 py-0.5 rounded bg-[#bc5f4d]/5 border border-[#bc5f4d]/10 text-[#bc5f4d] select-none pointer-events-none flex items-center gap-1">
-            <PomodoroIcon size={12} className="text-[#bc5f4d]" /> {reviewPool.dueCount} 张待复习卡
+            <PomodoroIcon size={12} className="text-[#bc5f4d]" /> {reviewPool.dueCount} {t("status.dueCards")}
           </span>
         </div>
       </footer>
@@ -576,7 +627,7 @@ function writeNotifiedScheduleIds(ids: Set<string>) {
   window.localStorage.setItem(reminderStorageKey, JSON.stringify([...ids]));
 }
 
-async function showScheduleReminder(schedule: Schedule) {
+async function showScheduleReminder(schedule: Schedule, title: string) {
   const body = `${formatReminderTime(schedule.start_time)} ${schedule.title}`;
 
   if (!("Notification" in window)) {
@@ -590,7 +641,7 @@ async function showScheduleReminder(schedule: Schedule) {
       : Notification.permission;
 
   if (permission === "granted") {
-    new Notification("ChronosLearn 日程提醒", { body });
+    new Notification(title, { body });
   }
 }
 

@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- EN: Added a Settings workspace with persisted language, theme, startup view, reminder, compact mode, data protection, integration, and diagnostic preferences.
+- ZH: 新增设置工作区，持久化管理语言、主题、启动视图、提醒、紧凑模式、数据保护、集成和诊断偏好。
+- EN: Added a lightweight Chinese/English i18n layer and light/dark/system theme tokens for the app shell, settings workspace, and data protection panel.
+- ZH: 新增轻量中英文 i18n 层，并为应用壳、设置工作区和数据保护面板提供浅色、深色、跟随系统主题 token。
+
 ## [1.0.0] - 2026-06-05
 
 ### Added

@@ -2,6 +2,18 @@
 @import "@xyflow/react/dist/style.css";
 
 :root {
+  --chronos-bg: #f5f3ee;
+  --chronos-surface: #fffdf9;
+  --chronos-panel: #fbfaf7;
+  --chronos-border: #d9d2c3;
+  --chronos-text: #17201b;
+  --chronos-text-soft: #435047;
+  --chronos-muted: #647067;
+  --chronos-strong: #23352d;
+  --chronos-hover: #eee8dc;
+  --chronos-accent: #2f6f73;
+  --chronos-accent-soft: rgba(47, 111, 115, 0.1);
+  --chronos-warn: #bc5f4d;
   color: #17201b;
   background: #f5f3ee;
   font-family:
@@ -13,6 +25,23 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+:root[data-theme="dark"] {
+  --chronos-bg: #141915;
+  --chronos-surface: #1b211d;
+  --chronos-panel: #202720;
+  --chronos-border: #344038;
+  --chronos-text: #edf1ea;
+  --chronos-text-soft: #d5ded4;
+  --chronos-muted: #9aa79d;
+  --chronos-strong: #dce9de;
+  --chronos-hover: #2b342e;
+  --chronos-accent: #6fb7aa;
+  --chronos-accent-soft: rgba(111, 183, 170, 0.14);
+  --chronos-warn: #d98a72;
+  color: var(--chronos-text);
+  background: var(--chronos-bg);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -21,6 +50,7 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  background: var(--chronos-bg);
 }
 
 body,
@@ -54,6 +84,42 @@ button {
   background-size: 28px 28px;
 }
 
+.app-shell {
+  color: var(--chronos-text);
+  border-color: var(--chronos-border);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--chronos-text) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(180deg, color-mix(in srgb, var(--chronos-text) 5%, transparent) 1px, transparent 1px),
+    var(--chronos-bg);
+  background-size: 28px 28px;
+}
+
+.app-header,
+.app-footer {
+  border-color: var(--chronos-border);
+  background: color-mix(in srgb, var(--chronos-panel) 94%, transparent);
+  color: var(--chronos-muted);
+}
+
+.app-tabs {
+  border-color: var(--chronos-border);
+  background: var(--chronos-surface);
+}
+
+.data-popover {
+  border-color: var(--chronos-border);
+  background: var(--chronos-surface);
+  color: var(--chronos-text-soft);
+}
+
+.workspace-view-settings {
+  background: var(--chronos-bg);
+}
+
+:root[data-compact="true"] .calendar-hour {
+  height: 44px;
+}
+
 .calendar-hour {
   height: 52px;
 }
@@ -79,6 +145,117 @@ button {
 .workspace-view-review,
 .workspace-view-whiteboard {
   transform: translate3d(0, 0, 0);
+}
+
+.settings-section {
+  border-top: 1px solid var(--chronos-border);
+  padding-top: 16px;
+}
+
+.settings-list {
+  display: grid;
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--chronos-border);
+  border-radius: 8px;
+  background: var(--chronos-border);
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 46px;
+  background: var(--chronos-surface);
+  padding: 9px 12px;
+  color: var(--chronos-text);
+}
+
+.settings-hint,
+.settings-message {
+  color: var(--chronos-muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.settings-message {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+
+.settings-segmented {
+  display: inline-flex;
+  border: 1px solid var(--chronos-border);
+  border-radius: 6px;
+  background: var(--chronos-panel);
+  padding: 2px;
+}
+
+.settings-segmented button,
+.settings-action,
+.settings-toggle {
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--chronos-text-soft);
+  font-size: 12px;
+  font-weight: 900;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.settings-segmented button {
+  min-width: 64px;
+  padding: 5px 9px;
+}
+
+.settings-segmented .settings-segmented-active {
+  background: var(--chronos-strong);
+  color: var(--chronos-surface);
+}
+
+.settings-action {
+  border: 1px solid color-mix(in srgb, var(--chronos-accent) 32%, transparent);
+  background: var(--chronos-accent-soft);
+  color: var(--chronos-accent);
+  padding: 7px 10px;
+}
+
+.settings-action-warn {
+  border-color: color-mix(in srgb, var(--chronos-warn) 32%, transparent);
+  background: color-mix(in srgb, var(--chronos-warn) 10%, transparent);
+  color: var(--chronos-warn);
+}
+
+.settings-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.settings-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--chronos-border);
+  background: var(--chronos-panel);
+  padding: 4px 8px 4px 5px;
+}
+
+.settings-toggle span {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--chronos-muted);
+}
+
+.settings-toggle-on {
+  border-color: color-mix(in srgb, var(--chronos-accent) 40%, transparent);
+  color: var(--chronos-accent);
+}
+
+.settings-toggle-on span {
+  background: var(--chronos-accent);
 }
 
 .review-workspace,

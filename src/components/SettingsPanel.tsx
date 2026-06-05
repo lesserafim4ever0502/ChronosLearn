@@ -1,0 +1,239 @@
+import { Bell, Database, Languages, Moon, ShieldCheck, SlidersHorizontal, Sun, Wrench } from "lucide-react";
+import type { ReactNode } from "react";
+import type { DataProtectionStatus } from "../utils/tauriBridge";
+import type { Locale } from "../i18n";
+import { translate } from "../i18n";
+import { useSettingsStore, type StartupView, type ThemeMode } from "../store/useSettingsStore";
+
+interface SettingsPanelProps {
+  dataStatus: DataProtectionStatus | null;
+  dataActionBusy: "export" | "restore" | null;
+  dataActionMessage: string | null;
+  onCreateDataExport: () => void;
+  onRestoreLatestBackup: () => void;
+}
+
+export default function SettingsPanel({
+  dataStatus,
+  dataActionBusy,
+  dataActionMessage,
+  onCreateDataExport,
+  onRestoreLatestBackup,
+}: SettingsPanelProps) {
+  const {
+    language,
+    theme,
+    defaultView,
+    scheduleReminders,
+    reviewReminders,
+    compactMode,
+    performanceDiagnostics,
+    setLanguage,
+    setTheme,
+    setDefaultView,
+    setScheduleReminders,
+    setReviewReminders,
+    setCompactMode,
+    setPerformanceDiagnostics,
+  } = useSettingsStore();
+  const t = (key: string) => translate(language, key);
+
+  return (
+    <div className="settings-workspace h-full overflow-y-auto bg-[var(--chronos-bg)] text-[var(--chronos-text)]">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-6">
+        <header className="border-b border-[var(--chronos-border)] pb-5">
+          <p className="text-xs font-black uppercase tracking-[0.18em] text-[var(--chronos-muted)]">
+            ChronosLearn
+          </p>
+          <h1 className="mt-2 text-2xl font-black tracking-tight">{t("settings.title")}</h1>
+          <p className="mt-2 max-w-2xl text-sm font-semibold leading-relaxed text-[var(--chronos-muted)]">
+            {t("settings.subtitle")}
+          </p>
+        </header>
+
+        <section className="settings-section">
+          <SectionTitle icon={<SlidersHorizontal size={16} />} title={t("settings.general")} />
+          <div className="settings-list">
+            <SettingRow icon={<Languages size={16} />} label={t("settings.language")}>
+              <SegmentedControl
+                options={[
+                  { label: t("settings.zh"), value: "zh-CN" },
+                  { label: t("settings.en"), value: "en-US" },
+                ]}
+                value={language}
+                onChange={(value) => setLanguage(value as Locale)}
+              />
+            </SettingRow>
+            <SettingRow label={t("settings.defaultView")}>
+              <SegmentedControl
+                options={[
+                  { label: t("settings.defaultView.calendar"), value: "calendar" },
+                  { label: t("settings.defaultView.review"), value: "review" },
+                  { label: t("settings.defaultView.whiteboard"), value: "whiteboard" },
+                ]}
+                value={defaultView}
+                onChange={(value) => setDefaultView(value as StartupView)}
+              />
+            </SettingRow>
+            <SettingRow icon={<Bell size={16} />} label={t("settings.scheduleReminders")}>
+              <Toggle checked={scheduleReminders} onChange={setScheduleReminders} t={t} />
+            </SettingRow>
+            <SettingRow label={t("settings.reviewReminders")}>
+              <Toggle checked={reviewReminders} onChange={setReviewReminders} t={t} />
+            </SettingRow>
+          </div>
+        </section>
+
+        <section className="settings-section">
+          <SectionTitle icon={theme === "dark" ? <Moon size={16} /> : <Sun size={16} />} title={t("settings.appearance")} />
+          <div className="settings-list">
+            <SettingRow label={t("settings.theme")}>
+              <SegmentedControl
+                options={[
+                  { label: t("settings.followSystem"), value: "system" },
+                  { label: t("settings.light"), value: "light" },
+                  { label: t("settings.dark"), value: "dark" },
+                ]}
+                value={theme}
+                onChange={(value) => setTheme(value as ThemeMode)}
+              />
+            </SettingRow>
+            <SettingRow label={t("settings.compactMode")}>
+              <Toggle checked={compactMode} onChange={setCompactMode} t={t} />
+            </SettingRow>
+          </div>
+        </section>
+
+        <section className="settings-section">
+          <SectionTitle icon={<ShieldCheck size={16} />} title={t("settings.dataProtection")} />
+          <p className="settings-hint">{t("settings.dataProtectionHint")}</p>
+          <div className="settings-list mt-3">
+            <MetricRow label={t("db.schema")} value={dataStatus ? `${dataStatus.schema_version}/${dataStatus.latest_schema_version}` : t("db.loading")} />
+            <MetricRow label={t("db.integrity")} value={dataStatus ? (dataStatus.integrity_ok ? t("db.integrity.ok") : t("db.integrity.bad")) : t("db.loading")} />
+            <MetricRow label={t("db.backups")} value={dataStatus ? `${dataStatus.backup_count}${t("db.countSuffix")}` : t("db.loading")} />
+            <MetricRow label={t("db.path")} value={dataStatus?.db_path ?? t("db.loading")} />
+            <MetricRow label={t("db.latestBackup")} value={dataStatus?.latest_backup?.path ?? t("settings.notConfigured")} />
+            <MetricRow label={t("db.legacyCandidates")} value={dataStatus?.legacy_candidates.length ? String(dataStatus.legacy_candidates.length) : t("settings.notConfigured")} />
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button className="settings-action" disabled={dataActionBusy !== null} onClick={onCreateDataExport} type="button">
+              {dataActionBusy === "export" ? t("db.exporting") : t("db.export")}
+            </button>
+            <button className="settings-action settings-action-warn" disabled={dataActionBusy !== null || !dataStatus?.latest_backup} onClick={onRestoreLatestBackup} type="button">
+              {dataActionBusy === "restore" ? t("db.restoring") : t("db.restoreLatest")}
+            </button>
+          </div>
+          {dataActionMessage ? <p className="settings-message">{dataActionMessage}</p> : null}
+        </section>
+
+        <section className="settings-section">
+          <SectionTitle icon={<Database size={16} />} title={t("settings.integrations")} />
+          <div className="settings-list">
+            <MetricRow label={t("settings.notebookRoot")} value="notebook" />
+            <MetricRow label={t("settings.drag2note")} value={t("settings.localOnly")} />
+            <MetricRow label={t("settings.odin")} value={t("settings.ready")} />
+          </div>
+        </section>
+
+        <section className="settings-section">
+          <SectionTitle icon={<Wrench size={16} />} title={t("settings.diagnostics")} />
+          <div className="settings-list">
+            <SettingRow label={t("settings.performanceDiagnostics")}>
+              <Toggle checked={performanceDiagnostics} onChange={setPerformanceDiagnostics} t={t} />
+            </SettingRow>
+            <MetricRow label={t("settings.databaseIntegrity")} value={dataStatus?.integrity_ok ? t("db.integrity.ok") : t("db.loading")} />
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function SectionTitle({ icon, title }: { icon: ReactNode; title: string }) {
+  return (
+    <div className="flex items-center gap-2 text-sm font-black text-[var(--chronos-text)]">
+      <span className="grid size-7 place-items-center rounded-md bg-[var(--chronos-accent-soft)] text-[var(--chronos-accent)]">
+        {icon}
+      </span>
+      {title}
+    </div>
+  );
+}
+
+function SettingRow({
+  icon,
+  label,
+  children,
+}: {
+  icon?: ReactNode;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="settings-row">
+      <div className="flex min-w-0 items-center gap-2">
+        {icon ? <span className="text-[var(--chronos-muted)]">{icon}</span> : null}
+        <span className="truncate font-bold">{label}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function MetricRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="settings-row">
+      <span className="font-bold">{label}</span>
+      <span className="max-w-[560px] truncate text-right text-xs font-semibold text-[var(--chronos-muted)]" title={value}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function SegmentedControl({
+  options,
+  value,
+  onChange,
+}: {
+  options: Array<{ label: string; value: string }>;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="settings-segmented">
+      {options.map((option) => (
+        <button
+          className={option.value === value ? "settings-segmented-active" : ""}
+          key={option.value}
+          onClick={() => onChange(option.value)}
+          type="button"
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Toggle({
+  checked,
+  onChange,
+  t,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  t: (key: string) => string;
+}) {
+  return (
+    <button
+      aria-pressed={checked}
+      className={`settings-toggle ${checked ? "settings-toggle-on" : ""}`}
+      onClick={() => onChange(!checked)}
+      type="button"
+    >
+      <span />
+      {checked ? t("settings.on") : t("settings.off")}
+    </button>
+  );
+}

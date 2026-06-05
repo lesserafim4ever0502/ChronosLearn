@@ -1,5 +1,23 @@
 # Change Tracking
 
+Timestamp: 2026-06-05 23:31:31 CST (UTC+08:00)
+
+Realtime source checked: web search for China Standard Time / UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `src/App.tsx`: L1-605 -> L1-656, +117 -66.
+- `src/App.css`: L1-187 -> L1-364, +177 -0.
+- `src/components/SettingsPanel.tsx`: new file, L0 -> L1-239, +239 -0.
+- `src/i18n/index.ts`: new file, L0 -> L1-162, +162 -0.
+- `src/store/useSettingsStore.ts`: new file, L0 -> L1-54, +54 -0.
+- `README.md`: L1-91 -> L1-99, +8 -0.
+- `CODEMAP.md`: L1-40 -> L1-46, +6 -0.
+- `CHANGELOG.md`: L1-240 -> L1-247, +7 -0.
+- `CHANGE_TRACKING.md`: L1-461 -> L1-479, +18 -0.
+
+---
+
 Timestamp: 2026-06-05 22:57:01 CST (UTC+08:00)
 
 Realtime source checked: web search for China Standard Time / UTC+08:00, cross-checked with local system time.

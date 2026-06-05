@@ -24,6 +24,12 @@
 
 - `src/App.tsx`: Main workspace layout, navigation, lazy workspace loading, status bar, data protection panel actions, and focus overlay orchestration.
 - `src/App.tsx`: 主工作台布局、导航、工作区懒加载、状态栏、数据保护面板操作和专注浮层编排。
+- `src/components/SettingsPanel.tsx`: Settings workspace for language, theme, reminders, data protection, integrations, and diagnostics.
+- `src/components/SettingsPanel.tsx`: 设置工作区，覆盖语言、主题、提醒、数据保护、集成与诊断选项。
+- `src/i18n/index.ts`: Lightweight Chinese/English dictionary and translation helper for app shell and settings UI.
+- `src/i18n/index.ts`: 轻量中英文词典与翻译 helper，用于应用壳与设置界面。
+- `src/store/useSettingsStore.ts`: Persisted Zustand settings store for language, theme, startup view, reminders, density, and diagnostics.
+- `src/store/useSettingsStore.ts`: 持久化 Zustand 设置状态，管理语言、主题、启动视图、提醒、密度和诊断开关。
 - `src/components/icons.tsx`: Custom minimalist line SVG icon collection (TaskIcon, PomodoroIcon, SrsIcon).
 - `src/components/icons.tsx`: 纯手工绘制的 React 极简线条 SVG 图标库。
 - `src/components/CalendarGrid.tsx`: Weekly time block grid and uncontrolled pointer drag behavior.

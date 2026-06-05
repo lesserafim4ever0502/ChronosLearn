@@ -74,6 +74,10 @@ On startup, the Rust backend initializes `schema_migrations` and `data_backups`,
 
 The status bar database panel shows the current schema version, integrity status, database path, backup count, and any detected legacy data-directory candidates. It also supports manual exports under `chronos_data/exports/` and restoring the latest managed backup. Restore first creates a pre-restore safety backup, then reloads the app after replacing the managed database files.
 
+## Settings
+
+ChronosLearn includes a Settings workspace for language, theme, startup view, reminders, appearance density, data protection actions, integration status, and diagnostics. The first i18n layer supports Chinese and English across the app shell, navigation, settings workspace, and data protection panel. Theme settings support system, light, and dark modes with shared UI tokens for the app shell and settings surfaces.
+
 ## 数据保护
 
 ChronosLearn 会保持内部应用数据身份为稳定的 `ChronosLearn`，即使后续用户可见产品名发生变化也不随意更改。正式版会在操作系统应用数据目录下保存 SQLite 数据库，路径形态为 `chronos_data/metadata.db`。
@@ -81,6 +85,10 @@ ChronosLearn 会保持内部应用数据身份为稳定的 `ChronosLearn`，即�
 启动时，Rust 后端会初始化 `schema_migrations` 与 `data_backups`，启用 SQLite WAL 模式，执行 schema 迁移，并检查数据库完整性。当已有数据库需要升级 schema 时，ChronosLearn 会先 checkpoint WAL，并在 `chronos_data/backups/` 下创建迁移备份，再应用 schema 变化。schema 已是最新版本时，不会重复创建迁移备份。
 
 底部状态栏的数据库面板会显示当前 schema 版本、完整性状态、数据库路径、备份数量和探测到的旧数据目录候选。面板也支持在 `chronos_data/exports/` 下创建手动导出，以及恢复最新的受管备份。恢复前会先创建恢复前安全备份，然后替换受管数据库文件并重新加载应用。
+
+## 设置
+
+ChronosLearn 提供设置工作区，用于管理语言、主题、启动默认视图、提醒、界面密度、数据保护操作、集成状态和诊断开关。第一层 i18n 已覆盖应用壳、导航、设置工作区和数据保护面板，支持中文与 English 切换。主题设置支持跟随系统、浅色和深色模式，并通过共享 UI token 覆盖应用壳与设置界面。
 
 ## Integration Notes
 
