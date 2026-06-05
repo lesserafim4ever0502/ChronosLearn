@@ -1,5 +1,116 @@
 # Change Tracking
 
+Timestamp: 2026-06-05 22:57:01 CST (UTC+08:00)
+
+Realtime source checked: web search for China Standard Time / UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `package.json`: L1-33 -> L1-33, +1 -1.
+- `package-lock.json`: L1-3049 -> L1-3049, +2 -2.
+- `src-tauri/Cargo.toml`: L1-35 -> L1-35, +1 -1.
+- `src-tauri/Cargo.lock`: L1-7753 -> L1-7753, +1 -1.
+- `src-tauri/tauri.conf.json`: L1-40 -> L1-40, +1 -1.
+- `CHANGELOG.md`: L1-238 -> L1-240, +2 -0.
+- `CHANGE_TRACKING.md`: L1-445 -> L1-461, +16 -0.
+
+---
+
+Timestamp: 2026-06-05 22:44:24 CST (UTC+08:00)
+
+Realtime source checked: web search for China Standard Time / UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `src-tauri/src/database.rs`: L1-1645 -> L1-1935, +291 -1.
+- `src-tauri/src/lib.rs`: L1-54 -> L1-58, +4 -0.
+- `src/utils/tauriBridge.ts`: L1-590 -> L1-642, +52 -0.
+- `src/App.tsx`: L1-491 -> L1-605, +117 -3.
+- `README.md`: L1-87 -> L1-91, +4 -0.
+- `CODEMAP.md`: L1-40 -> L1-40, +2 -2.
+- `CHANGELOG.md`: L1-236 -> L1-238, +2 -0.
+- `CHANGE_TRACKING.md`: L1-428 -> L1-445, +17 -0.
+
+---
+
+Timestamp: 2026-06-05 21:23:14 CST (UTC+08:00)
+
+Realtime source checked: web search for China Standard Time / UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `src-tauri/src/database.rs`: L1-1405 -> L1-1645, +243 -3.
+- `README.md`: L1-75 -> L1-87, +12 -0.
+- `CODEMAP.md`: L1-40 -> L1-40, +2 -2.
+- `CHANGELOG.md`: L1-234 -> L1-236, +2 -0.
+- `CHANGE_TRACKING.md`: L1-414 -> L1-428, +14 -0.
+
+---
+
+Timestamp: 2026-06-05 20:04:33 CST (UTC+08:00)
+
+Realtime source checked: web search for China Standard Time / UTC+08:00, cross-checked with local system time.
+
+## Metrics Only
+
+- `icon.png`: new source asset, binary, line metrics not applicable.
+- `src-tauri/icons/32x32.png`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/64x64.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/128x128.png`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/128x128@2x.png`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/icon.png`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/icon.ico`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/icon.icns`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/StoreLogo.png`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/Square30x30Logo.png`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/Square44x44Logo.png`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/Square71x71Logo.png`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/Square89x89Logo.png`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/Square107x107Logo.png`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/Square142x142Logo.png`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/Square150x150Logo.png`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/Square284x284Logo.png`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/Square310x310Logo.png`: binary regenerated, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/android/mipmap-anydpi-v26/ic_launcher.xml`: new generated file, L0 -> L1-5.
+- `src-tauri/icons/android/mipmap-hdpi/ic_launcher.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/android/mipmap-hdpi/ic_launcher_foreground.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/android/mipmap-hdpi/ic_launcher_round.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/android/mipmap-mdpi/ic_launcher.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/android/mipmap-mdpi/ic_launcher_foreground.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/android/mipmap-mdpi/ic_launcher_round.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/android/mipmap-xhdpi/ic_launcher.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/android/mipmap-xhdpi/ic_launcher_foreground.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/android/mipmap-xhdpi/ic_launcher_round.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/android/mipmap-xxhdpi/ic_launcher.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/android/mipmap-xxhdpi/ic_launcher_foreground.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/android/mipmap-xxhdpi/ic_launcher_round.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher_foreground.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher_round.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/android/values/ic_launcher_background.xml`: new generated file, L0 -> L1-4.
+- `src-tauri/icons/ios/AppIcon-20x20@1x.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-20x20@2x-1.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-20x20@2x.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-20x20@3x.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-29x29@1x.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-29x29@2x-1.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-29x29@2x.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-29x29@3x.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-40x40@1x.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-40x40@2x-1.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-40x40@2x.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-40x40@3x.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-512@2x.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-60x60@2x.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-60x60@3x.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-76x76@1x.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-76x76@2x.png`: new generated asset, binary, line metrics not applicable.
+- `src-tauri/icons/ios/AppIcon-83.5x83.5@2x.png`: new generated asset, binary, line metrics not applicable.
+- `CHANGELOG.md`: L1-232 -> L1-234, +2 -0.
+- `CHANGE_TRACKING.md`: L1-350 -> L1-414, +64 -0.
+
+---
+
 Timestamp: 2026-06-05 12:40:25 CST (UTC+08:00)
 
 Realtime source checked: web time lookup for UTC+08:00, cross-checked with local system time.

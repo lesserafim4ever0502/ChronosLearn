@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { Brain, CalendarDays, Copy, Database, Focus, Network, Minus, Square, X } from "lucide-react";
+import { Brain, CalendarDays, Copy, Database, Download, Focus, Network, Minus, RotateCcw, Square, X } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
@@ -8,7 +8,13 @@ import CalendarGrid from "./components/CalendarGrid";
 import { TaskIcon, PomodoroIcon } from "./components/icons";
 import FocusTimer from "./components/FocusTimer";
 import { useChronosStore } from "./store/useChronosStore";
-import type { Schedule } from "./utils/tauriBridge";
+import {
+  createDataExport,
+  getDataProtectionStatus,
+  restoreDataBackup,
+  type DataProtectionStatus,
+  type Schedule,
+} from "./utils/tauriBridge";
 
 type ViewMode = "calendar" | "whiteboard" | "review";
 const reminderStorageKey = "chronoslearn.notifiedSchedules";
@@ -20,6 +26,9 @@ function App() {
   const [focusScheduleId, setFocusScheduleId] = useState<string | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
   const [isWindowMaximized, setIsWindowMaximized] = useState(false);
+  const [dataStatus, setDataStatus] = useState<DataProtectionStatus | null>(null);
+  const [dataActionMessage, setDataActionMessage] = useState<string | null>(null);
+  const [dataActionBusy, setDataActionBusy] = useState<"export" | "restore" | null>(null);
   const { schedules, reviewPool, initDatabase, loadDueFlashcards, loadAllFlashcards, syncFlashcards } = useChronosStore();
   const appWindow = useMemo(() => getCurrentWindow(), []);
 
@@ -40,6 +49,7 @@ function App() {
         measureChronosPerf("review:data", "review:data:start", "review:data:end");
         markChronosPerf("bootstrap:end");
         measureChronosPerf("bootstrap:initial", "bootstrap:start", "bootstrap:end");
+        void refreshDataProtectionStatus(setDataStatus);
 
         syncTimer = window.setTimeout(() => {
           if (!disposed) {
@@ -159,6 +169,39 @@ function App() {
     () => schedules.find((schedule) => schedule.id === focusScheduleId) ?? null,
     [focusScheduleId, schedules],
   );
+
+  const handleCreateDataExport = async () => {
+    setDataActionBusy("export");
+    setDataActionMessage(null);
+    try {
+      const result = await createDataExport();
+      setDataActionMessage(`已导出: ${compactPath(result.export_path)}`);
+      await refreshDataProtectionStatus(setDataStatus);
+    } catch (error) {
+      setDataActionMessage(`导出失败: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setDataActionBusy(null);
+    }
+  };
+
+  const handleRestoreLatestBackup = async () => {
+    const latestBackup = dataStatus?.latest_backup;
+    if (!latestBackup) return;
+
+    const confirmed = window.confirm("恢复最新备份会替换当前数据库。系统会先创建恢复前安全备份，然后刷新应用。继续？");
+    if (!confirmed) return;
+
+    setDataActionBusy("restore");
+    setDataActionMessage(null);
+    try {
+      const safetyBackup = await restoreDataBackup(latestBackup.path);
+      setDataActionMessage(`已恢复，安全备份: ${compactPath(safetyBackup)}`);
+      window.setTimeout(() => window.location.reload(), 500);
+    } catch (error) {
+      setDataActionMessage(`恢复失败: ${error instanceof Error ? error.message : String(error)}`);
+      setDataActionBusy(null);
+    }
+  };
 
   return (
     <main className="chronos-shell text-[#17201b] h-screen overflow-hidden flex flex-col rounded-xl border border-[#d9d2c3] shadow-2xl bg-[#fffdf9]">
@@ -323,7 +366,7 @@ function App() {
             <span className="flex h-1.5 w-1.5 rounded-full bg-green-600 animate-pulse" />
 
             {/* 数据库浮层悬停 Tooltip (修改为向顶部弹出，防止溢出屏幕) */}
-            <div className="absolute left-0 bottom-full mb-2 w-64 p-4 rounded-xl border border-[#d9d2c3] bg-white text-left text-xs font-medium text-[#435047] shadow-2xl opacity-0 scale-95 origin-bottom-left group-hover:opacity-100 group-hover:scale-100 pointer-events-none group-hover:pointer-events-auto transition-all duration-200 z-50">
+            <div className="absolute left-0 bottom-full mb-2 w-[360px] p-4 rounded-xl border border-[#d9d2c3] bg-white text-left text-xs font-medium text-[#435047] shadow-2xl opacity-0 scale-95 origin-bottom-left group-hover:opacity-100 group-hover:scale-100 pointer-events-none group-hover:pointer-events-auto transition-all duration-200 z-50">
               <p className="font-bold text-[#23352d] mb-1">SQLite 本地数据库</p>
               <p className="text-[#647067] leading-relaxed font-medium">
                 当前运行于 OS 系统应用数据目录下的 SQLite WAL 数据库，支持高频极速写入。后续版本将无缝整合 Drag2Note 真实共享库。
@@ -337,6 +380,43 @@ function App() {
                   ● 数据库就绪，连接正常
                 </p>
               )}
+              <div className="mt-3 grid gap-1.5 border-t border-[#e5ded1] pt-2 text-[11px] text-[#647067]">
+                <DataStatusLine label="Schema" value={dataStatus ? `${dataStatus.schema_version}/${dataStatus.latest_schema_version}` : "读取中"} />
+                <DataStatusLine label="完整性" value={dataStatus ? (dataStatus.integrity_ok ? "正常" : "异常") : "读取中"} tone={dataStatus?.integrity_ok === false ? "danger" : "normal"} />
+                <DataStatusLine label="备份" value={dataStatus ? `${dataStatus.backup_count} 个` : "读取中"} />
+                <DataStatusLine label="路径" value={dataStatus ? compactPath(dataStatus.db_path) : "读取中"} />
+                {dataStatus?.latest_backup ? (
+                  <DataStatusLine label="最新备份" value={compactPath(dataStatus.latest_backup.path)} />
+                ) : null}
+                {dataStatus?.legacy_candidates.length ? (
+                  <DataStatusLine label="旧目录候选" value={`${dataStatus.legacy_candidates.length} 个`} tone="warn" />
+                ) : null}
+              </div>
+              <div className="mt-3 flex items-center gap-2">
+                <button
+                  className="inline-flex items-center gap-1 rounded border border-[#2f6f73]/25 bg-[#2f6f73]/5 px-2 py-1 text-[11px] font-black text-[#2f6f73] hover:bg-[#2f6f73]/10 disabled:opacity-60"
+                  disabled={dataActionBusy !== null}
+                  onClick={handleCreateDataExport}
+                  type="button"
+                >
+                  <Download size={12} />
+                  {dataActionBusy === "export" ? "导出中" : "导出"}
+                </button>
+                <button
+                  className="inline-flex items-center gap-1 rounded border border-[#bc5f4d]/25 bg-[#bc5f4d]/5 px-2 py-1 text-[11px] font-black text-[#bc5f4d] hover:bg-[#bc5f4d]/10 disabled:opacity-50"
+                  disabled={dataActionBusy !== null || !dataStatus?.latest_backup}
+                  onClick={handleRestoreLatestBackup}
+                  type="button"
+                >
+                  <RotateCcw size={12} />
+                  {dataActionBusy === "restore" ? "恢复中" : "恢复最新备份"}
+                </button>
+              </div>
+              {dataActionMessage ? (
+                <p className="mt-2 break-words border-t border-[#e5ded1] pt-2 text-[11px] font-bold text-[#435047]">
+                  {dataActionMessage}
+                </p>
+              ) : null}
             </div>
           </div>
         </div>
@@ -387,6 +467,40 @@ function WorkspaceLoading({ label }: { label: string }) {
       <div className="rounded-md border border-[#d9d2c3] bg-[#fbfaf7] px-3 py-2 shadow-sm">
         {label}
       </div>
+    </div>
+  );
+}
+
+async function refreshDataProtectionStatus(setDataStatus: (status: DataProtectionStatus | null) => void) {
+  try {
+    setDataStatus(await getDataProtectionStatus());
+  } catch {
+    setDataStatus(null);
+  }
+}
+
+function compactPath(path: string) {
+  const normalized = path.replace(/\\/g, "/");
+  const parts = normalized.split("/").filter(Boolean);
+  if (parts.length <= 3) return normalized;
+  return `.../${parts.slice(-3).join("/")}`;
+}
+
+function DataStatusLine({
+  label,
+  value,
+  tone = "normal",
+}: {
+  label: string;
+  value: string;
+  tone?: "normal" | "warn" | "danger";
+}) {
+  const toneClass =
+    tone === "danger" ? "text-red-600" : tone === "warn" ? "text-[#bc5f4d]" : "text-[#23352d]";
+  return (
+    <div className="grid grid-cols-[68px_minmax(0,1fr)] gap-2">
+      <span className="font-black text-[#8a938c]">{label}</span>
+      <span className={`truncate font-bold ${toneClass}`} title={value}>{value}</span>
     </div>
   );
 }

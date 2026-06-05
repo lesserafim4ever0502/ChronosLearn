@@ -11,8 +11,8 @@
 
 - `src-tauri/src/lib.rs`: Tauri builder, managed app state, command registration, and Named Pipe startup.
 - `src-tauri/src/lib.rs`: Tauri builder、托管状态、命令注册和 Named Pipe 启动。
-- `src-tauri/src/database.rs`: SQLite WAL schema, schedule persistence, notebook mirror sync, flashcard queries, whiteboard graph metadata, and cleanup tests.
-- `src-tauri/src/database.rs`: SQLite WAL 建表、日程持久化、notebook 镜像同步、闪卡查询、白板图谱元数据和清理测试。
+- `src-tauri/src/database.rs`: SQLite WAL schema, protected schema migrations, migration backups, integrity checks, schedule persistence, notebook mirror sync, flashcard queries, whiteboard graph metadata, and cleanup tests.
+- `src-tauri/src/database.rs`: SQLite WAL 建表、受保护 schema 迁移、迁移备份、完整性检查、日程持久化、notebook 镜像同步、闪卡查询、白板图谱元数据和清理测试。
 - `src-tauri/src/parser.rs`: Markdown `::` and `==cloze==` flashcard parser with notebook metadata extraction, sample-file exclusion, dev-safe path resolution, and unit tests.
 - `src-tauri/src/parser.rs`: Markdown `::` 与 `==cloze==` 闪卡解析器，包含笔记元数据提取、示例文件排除、开发模式路径解析与单元测试。
 - `src-tauri/src/fsrs_engine.rs`: Rust-side background scheduling command for card review updates.
@@ -22,8 +22,8 @@
 
 ## Frontend / 前端
 
-- `src/App.tsx`: Main workspace layout, navigation, lazy workspace loading, status bar, and focus overlay orchestration.
-- `src/App.tsx`: 主工作台布局、导航、工作区懒加载、状态栏和专注浮层编排。
+- `src/App.tsx`: Main workspace layout, navigation, lazy workspace loading, status bar, data protection panel actions, and focus overlay orchestration.
+- `src/App.tsx`: 主工作台布局、导航、工作区懒加载、状态栏、数据保护面板操作和专注浮层编排。
 - `src/components/icons.tsx`: Custom minimalist line SVG icon collection (TaskIcon, PomodoroIcon, SrsIcon).
 - `src/components/icons.tsx`: 纯手工绘制的 React 极简线条 SVG 图标库。
 - `src/components/CalendarGrid.tsx`: Weekly time block grid and uncontrolled pointer drag behavior.

@@ -63,6 +63,30 @@ export interface SyncSummary {
   items: SyncItemSummary[];
 }
 
+export interface DataBackupEntry {
+  path: string;
+  created_at: number;
+  from_version: number | null;
+  to_version: number | null;
+  kind: string;
+}
+
+export interface DataProtectionStatus {
+  data_dir: string;
+  db_path: string;
+  schema_version: number;
+  latest_schema_version: number;
+  integrity_ok: boolean;
+  backup_count: number;
+  latest_backup: DataBackupEntry | null;
+  legacy_candidates: string[];
+}
+
+export interface DataExportResult {
+  export_path: string;
+  created_at: number;
+}
+
 export interface Task {
   id: string;
   parent_id: string | null;
@@ -171,6 +195,34 @@ const mockFlashcards: Flashcard[] = [];
 
 export async function initDatabase(dbDir: string) {
   return withMock("init_database", { dbDir }, `${dbDir}/metadata.db`);
+}
+
+export async function getDataProtectionStatus(): Promise<DataProtectionStatus> {
+  return withMock("get_data_protection_status", {}, {
+    data_dir: "chronos_data",
+    db_path: "chronos_data/metadata.db",
+    schema_version: 1,
+    latest_schema_version: 1,
+    integrity_ok: true,
+    backup_count: 0,
+    latest_backup: null,
+    legacy_candidates: [],
+  });
+}
+
+export async function createDataExport(): Promise<DataExportResult> {
+  return withMock("create_data_export", {}, {
+    export_path: "chronos_data/exports/dev-preview",
+    created_at: Date.now(),
+  });
+}
+
+export async function listDataBackups(): Promise<DataBackupEntry[]> {
+  return withMock("list_data_backups", {}, []);
+}
+
+export async function restoreDataBackup(backupPath: string): Promise<string> {
+  return withMock("restore_data_backup", { backupPath }, "chronos_data/backups/dev-preview-restore");
 }
 
 export async function listTodaySchedules(): Promise<Schedule[]> {

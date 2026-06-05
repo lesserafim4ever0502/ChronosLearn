@@ -66,6 +66,22 @@ cargo check
 cargo test
 ```
 
+## Data Protection
+
+ChronosLearn keeps the internal application data identity stable as `ChronosLearn`, even if the user-facing product name changes later. Release builds resolve the SQLite database under the operating system app data directory and store it as `chronos_data/metadata.db`.
+
+On startup, the Rust backend initializes `schema_migrations` and `data_backups`, enables SQLite WAL mode, runs schema migrations, and checks database integrity. When an existing database needs a schema upgrade, ChronosLearn checkpoints WAL and creates a migration backup under `chronos_data/backups/` before applying schema changes. The app keeps the latest migration backups and avoids creating duplicate backups when the schema is already current.
+
+The status bar database panel shows the current schema version, integrity status, database path, backup count, and any detected legacy data-directory candidates. It also supports manual exports under `chronos_data/exports/` and restoring the latest managed backup. Restore first creates a pre-restore safety backup, then reloads the app after replacing the managed database files.
+
+## 数据保护
+
+ChronosLearn 会保持内部应用数据身份为稳定的 `ChronosLearn`，即使后续用户可见产品名发生变化也不随意更改。正式版会在操作系统应用数据目录下保存 SQLite 数据库，路径形态为 `chronos_data/metadata.db`。
+
+启动时，Rust 后端会初始化 `schema_migrations` 与 `data_backups`，启用 SQLite WAL 模式，执行 schema 迁移，并检查数据库完整性。当已有数据库需要升级 schema 时，ChronosLearn 会先 checkpoint WAL，并在 `chronos_data/backups/` 下创建迁移备份，再应用 schema 变化。schema 已是最新版本时，不会重复创建迁移备份。
+
+底部状态栏的数据库面板会显示当前 schema 版本、完整性状态、数据库路径、备份数量和探测到的旧数据目录候选。面板也支持在 `chronos_data/exports/` 下创建手动导出，以及恢复最新的受管备份。恢复前会先创建恢复前安全备份，然后替换受管数据库文件并重新加载应用。
+
 ## Integration Notes
 
 Drag2Note and Odin are not modified in this MVP pass. ChronosLearn currently uses a local `chronos_data/metadata.db` path by default and exposes the command/interface shape required for future shared SQLite integration.

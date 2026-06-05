@@ -10,6 +10,10 @@ use tauri::State;
 use uuid::Uuid;
 
 const DEFAULT_DB_DIR: &str = "chronos_data";
+#[cfg(not(debug_assertions))]
+const APP_DATA_IDENTITY: &str = "ChronosLearn";
+const DATABASE_FILE_NAME: &str = "metadata.db";
+const LATEST_SCHEMA_VERSION: i64 = 1;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Schedule {
@@ -92,15 +96,109 @@ pub struct SyncSummary {
     pub items: Vec<SyncItemSummary>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct DataBackupEntry {
+    pub path: String,
+    pub created_at: i64,
+    pub from_version: Option<i64>,
+    pub to_version: Option<i64>,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DataProtectionStatus {
+    pub data_dir: String,
+    pub db_path: String,
+    pub schema_version: i64,
+    pub latest_schema_version: i64,
+    pub integrity_ok: bool,
+    pub backup_count: usize,
+    pub latest_backup: Option<DataBackupEntry>,
+    pub legacy_candidates: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DataExportResult {
+    pub export_path: String,
+    pub created_at: i64,
+}
+
 #[tauri::command]
 pub fn init_database(db_dir: String, state: State<'_, AppState>) -> Result<String, String> {
     let conn = init_db(&db_dir).map_err(|error| error.to_string())?;
     let db_path = resolve_db_dir(&db_dir)
         .map_err(|error| error.to_string())?
-        .join("metadata.db");
+        .join(DATABASE_FILE_NAME);
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;
     *guard = Some(conn);
     Ok(db_path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn get_data_protection_status(state: State<'_, AppState>) -> Result<DataProtectionStatus, String> {
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_ref().ok_or("database is not initialized")?;
+    data_protection_status(conn)
+}
+
+#[tauri::command]
+pub fn create_data_export(state: State<'_, AppState>) -> Result<DataExportResult, String> {
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_ref().ok_or("database is not initialized")?;
+    checkpoint_wal(conn).map_err(|error| error.to_string())?;
+
+    let db_dir = resolve_db_dir(DEFAULT_DB_DIR)?;
+    let created_at = now_millis();
+    let export_dir = db_dir.join("exports").join(format!("manual-export-{created_at}"));
+    fs::create_dir_all(&export_dir).map_err(|error| error.to_string())?;
+    copy_database_files(&db_dir, &export_dir)?;
+    write_export_manifest(conn, &export_dir, created_at)?;
+    Ok(DataExportResult {
+        export_path: export_dir.to_string_lossy().to_string(),
+        created_at,
+    })
+}
+
+#[tauri::command]
+pub fn list_data_backups(state: State<'_, AppState>) -> Result<Vec<DataBackupEntry>, String> {
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_ref().ok_or("database is not initialized")?;
+    list_backup_entries(conn)
+}
+
+#[tauri::command]
+pub fn restore_data_backup(backup_path: String, state: State<'_, AppState>) -> Result<String, String> {
+    let source_dir = PathBuf::from(&backup_path);
+    if !source_dir.join(DATABASE_FILE_NAME).exists() {
+        return Err("backup does not contain metadata.db".to_string());
+    }
+
+    let db_dir = resolve_db_dir(DEFAULT_DB_DIR)?;
+    ensure_restore_source_is_allowed(&db_dir, &source_dir)?;
+
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if let Some(conn) = guard.as_ref() {
+        checkpoint_wal(conn).map_err(|error| error.to_string())?;
+    }
+    let safety_backup = db_dir
+        .join("backups")
+        .join(format!("pre-restore-{}", now_millis()));
+    fs::create_dir_all(&safety_backup).map_err(|error| error.to_string())?;
+    copy_database_files(&db_dir, &safety_backup)?;
+    *guard = None;
+
+    restore_database_files(&source_dir, &db_dir)?;
+    *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    Ok(safety_backup.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -898,12 +996,13 @@ pub fn init_db(db_dir: &str) -> rusqlite::Result<Connection> {
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
     fs::create_dir_all(&resolved_dir)
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
-    let db_path = resolved_dir.join("metadata.db");
+    let db_path = resolved_dir.join(DATABASE_FILE_NAME);
+    let db_file_existed = db_path.exists();
     let conn = Connection::open(db_path)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
-    create_schema(&conn)?;
+    initialize_protected_schema(&conn, &resolved_dir, db_file_existed)?;
     Ok(conn)
 }
 
@@ -920,10 +1019,351 @@ fn resolve_db_dir(db_dir: &str) -> Result<PathBuf, String> {
 
     #[cfg(not(debug_assertions))]
     {
-        let project_dirs = directories::ProjectDirs::from("", "", "ChronosLearn")
+        let project_dirs = directories::ProjectDirs::from("", "", APP_DATA_IDENTITY)
             .ok_or_else(|| "failed to resolve ChronosLearn app data directory".to_string())?;
         Ok(project_dirs.data_dir().join(requested))
     }
+}
+
+fn initialize_protected_schema(
+    conn: &Connection,
+    db_dir: &Path,
+    db_file_existed: bool,
+) -> rusqlite::Result<()> {
+    create_migration_tables(conn)?;
+    let current_version = current_schema_version(conn)?;
+
+    if current_version < LATEST_SCHEMA_VERSION {
+        if db_file_existed && database_has_user_schema(conn)? {
+            checkpoint_wal(conn)?;
+            let backup_dir = create_migration_backup(db_dir, current_version, LATEST_SCHEMA_VERSION)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
+            record_backup(conn, current_version, LATEST_SCHEMA_VERSION, &backup_dir)?;
+            prune_old_backups(db_dir, 10)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
+        }
+
+        create_schema(conn)?;
+        verify_database_integrity(conn)?;
+        record_schema_migration(conn, LATEST_SCHEMA_VERSION, "initialize protected ChronosLearn schema")?;
+    } else {
+        create_schema(conn)?;
+        verify_database_integrity(conn)?;
+    }
+
+    Ok(())
+}
+
+fn create_migration_tables(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+            version INTEGER PRIMARY KEY,
+            applied_at INTEGER NOT NULL,
+            description TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS data_backups (
+            id TEXT PRIMARY KEY,
+            from_version INTEGER NOT NULL,
+            to_version INTEGER NOT NULL,
+            backup_path TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+        ",
+    )
+}
+
+fn current_schema_version(conn: &Connection) -> rusqlite::Result<i64> {
+    conn.query_row("SELECT MAX(version) FROM schema_migrations", [], |row| row.get::<_, Option<i64>>(0))
+        .map(|version| version.unwrap_or(0))
+}
+
+fn database_has_user_schema(conn: &Connection) -> rusqlite::Result<bool> {
+    let count: i64 = conn.query_row(
+        "
+        SELECT COUNT(*)
+        FROM sqlite_master
+        WHERE type = 'table'
+          AND name NOT LIKE 'sqlite_%'
+          AND name NOT IN ('schema_migrations', 'data_backups')
+        ",
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(count > 0)
+}
+
+fn checkpoint_wal(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+}
+
+fn create_migration_backup(
+    db_dir: &Path,
+    from_version: i64,
+    to_version: i64,
+) -> Result<PathBuf, String> {
+    let backup_dir = db_dir
+        .join("backups")
+        .join(format!("migration-v{from_version}-to-v{to_version}-{}", now_millis()));
+    fs::create_dir_all(&backup_dir).map_err(|error| error.to_string())?;
+
+    for file_name in [DATABASE_FILE_NAME, "metadata.db-wal", "metadata.db-shm"] {
+        let source = db_dir.join(file_name);
+        if source.exists() {
+            fs::copy(&source, backup_dir.join(file_name)).map_err(|error| error.to_string())?;
+        }
+    }
+
+    Ok(backup_dir)
+}
+
+fn record_backup(
+    conn: &Connection,
+    from_version: i64,
+    to_version: i64,
+    backup_dir: &Path,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT INTO data_backups (id, from_version, to_version, backup_path, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            Uuid::new_v4().to_string(),
+            from_version,
+            to_version,
+            backup_dir.to_string_lossy().to_string(),
+            now_millis()
+        ],
+    )?;
+    Ok(())
+}
+
+fn prune_old_backups(db_dir: &Path, keep: usize) -> Result<(), String> {
+    let backups_root = db_dir.join("backups");
+    if !backups_root.exists() {
+        return Ok(());
+    }
+
+    let mut backup_dirs = fs::read_dir(&backups_root)
+        .map_err(|error| error.to_string())?
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().map(|file_type| file_type.is_dir()).unwrap_or(false))
+        .collect::<Vec<_>>();
+
+    backup_dirs.sort_by_key(|entry| {
+        entry
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .ok()
+    });
+
+    let remove_count = backup_dirs.len().saturating_sub(keep);
+    for entry in backup_dirs.into_iter().take(remove_count) {
+        fs::remove_dir_all(entry.path()).map_err(|error| error.to_string())?;
+    }
+
+    Ok(())
+}
+
+fn verify_database_integrity(conn: &Connection) -> rusqlite::Result<()> {
+    let result: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
+    if result == "ok" {
+        Ok(())
+    } else {
+        Err(rusqlite::Error::InvalidQuery)
+    }
+}
+
+fn record_schema_migration(
+    conn: &Connection,
+    version: i64,
+    description: &str,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO schema_migrations (version, applied_at, description)
+         VALUES (?1, ?2, ?3)",
+        params![version, now_millis(), description],
+    )?;
+    Ok(())
+}
+
+fn data_protection_status(conn: &Connection) -> Result<DataProtectionStatus, String> {
+    let db_dir = resolve_db_dir(DEFAULT_DB_DIR)?;
+    let db_path = db_dir.join(DATABASE_FILE_NAME);
+    let schema_version = current_schema_version(conn).map_err(|error| error.to_string())?;
+    let integrity_ok = verify_database_integrity(conn).is_ok();
+    let backups = list_backup_entries(conn)?;
+    let latest_backup = backups.first().cloned();
+
+    Ok(DataProtectionStatus {
+        data_dir: db_dir.to_string_lossy().to_string(),
+        db_path: db_path.to_string_lossy().to_string(),
+        schema_version,
+        latest_schema_version: LATEST_SCHEMA_VERSION,
+        integrity_ok,
+        backup_count: backups.len(),
+        latest_backup,
+        legacy_candidates: detect_legacy_data_candidates(&db_dir),
+    })
+}
+
+fn list_backup_entries(conn: &Connection) -> Result<Vec<DataBackupEntry>, String> {
+    let mut entries = migration_backup_entries(conn)?;
+    entries.extend(filesystem_backup_entries()?);
+    entries.sort_by(|left, right| right.created_at.cmp(&left.created_at));
+    let mut seen_paths = HashSet::new();
+    entries.retain(|entry| seen_paths.insert(entry.path.clone()));
+    Ok(entries)
+}
+
+fn migration_backup_entries(conn: &Connection) -> Result<Vec<DataBackupEntry>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT backup_path, created_at, from_version, to_version
+             FROM data_backups
+             ORDER BY created_at DESC",
+        )
+        .map_err(|error| error.to_string())?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok(DataBackupEntry {
+                path: row.get(0)?,
+                created_at: row.get(1)?,
+                from_version: row.get(2)?,
+                to_version: row.get(3)?,
+                kind: "migration".to_string(),
+            })
+        })
+        .map_err(|error| error.to_string())?;
+
+    rows.collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|error| error.to_string())
+}
+
+fn filesystem_backup_entries() -> Result<Vec<DataBackupEntry>, String> {
+    let db_dir = resolve_db_dir(DEFAULT_DB_DIR)?;
+    let mut entries = Vec::new();
+
+    for (kind, root) in [
+        ("backup", db_dir.join("backups")),
+        ("export", db_dir.join("exports")),
+    ] {
+        if !root.exists() {
+            continue;
+        }
+
+        for entry in fs::read_dir(&root).map_err(|error| error.to_string())? {
+            let entry = entry.map_err(|error| error.to_string())?;
+            if !entry.file_type().map_err(|error| error.to_string())?.is_dir() {
+                continue;
+            }
+            if !entry.path().join(DATABASE_FILE_NAME).exists() {
+                continue;
+            }
+            let created_at = entry
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .ok()
+                .and_then(|modified| modified.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|duration| duration.as_millis() as i64)
+                .unwrap_or_else(now_millis);
+            entries.push(DataBackupEntry {
+                path: entry.path().to_string_lossy().to_string(),
+                created_at,
+                from_version: None,
+                to_version: None,
+                kind: kind.to_string(),
+            });
+        }
+    }
+
+    Ok(entries)
+}
+
+fn copy_database_files(source_dir: &Path, target_dir: &Path) -> Result<(), String> {
+    for file_name in [DATABASE_FILE_NAME, "metadata.db-wal", "metadata.db-shm"] {
+        let source = source_dir.join(file_name);
+        if source.exists() {
+            fs::copy(&source, target_dir.join(file_name)).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn restore_database_files(source_dir: &Path, target_dir: &Path) -> Result<(), String> {
+    for file_name in [DATABASE_FILE_NAME, "metadata.db-wal", "metadata.db-shm"] {
+        let source = source_dir.join(file_name);
+        let target = target_dir.join(file_name);
+        if source.exists() {
+            fs::copy(&source, &target).map_err(|error| error.to_string())?;
+        } else if target.exists() {
+            fs::remove_file(&target).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn write_export_manifest(conn: &Connection, export_dir: &Path, created_at: i64) -> Result<(), String> {
+    let schema_version = current_schema_version(conn).map_err(|error| error.to_string())?;
+    let manifest = serde_json::json!({
+        "app": "ChronosLearn",
+        "kind": "manual-export",
+        "created_at": created_at,
+        "schema_version": schema_version,
+        "latest_schema_version": LATEST_SCHEMA_VERSION,
+        "database_file": DATABASE_FILE_NAME
+    });
+    fs::write(
+        export_dir.join("manifest.json"),
+        serde_json::to_string_pretty(&manifest).map_err(|error| error.to_string())?,
+    )
+    .map_err(|error| error.to_string())
+}
+
+fn ensure_restore_source_is_allowed(db_dir: &Path, source_dir: &Path) -> Result<(), String> {
+    let canonical_source = source_dir.canonicalize().map_err(|error| error.to_string())?;
+    let allowed_roots = [db_dir.join("backups"), db_dir.join("exports")];
+    for root in allowed_roots {
+        if root.exists() {
+            let canonical_root = root.canonicalize().map_err(|error| error.to_string())?;
+            if canonical_source.starts_with(canonical_root) {
+                return Ok(());
+            }
+        }
+    }
+    Err("restore source must be inside the managed backups or exports directory".to_string())
+}
+
+fn detect_legacy_data_candidates(current_db_dir: &Path) -> Vec<String> {
+    let mut candidates = Vec::new();
+
+    #[cfg(debug_assertions)]
+    {
+        if let Some(parent) = current_db_dir.parent() {
+            for name in ["ChronosRecall", "chronosrecall", "ChronosLearn"] {
+                let candidate = parent.join(name).join(DEFAULT_DB_DIR);
+                if candidate != current_db_dir && candidate.join(DATABASE_FILE_NAME).exists() {
+                    candidates.push(candidate.to_string_lossy().to_string());
+                }
+            }
+        }
+    }
+
+    #[cfg(not(debug_assertions))]
+    {
+        for identity in ["ChronosRecall", "chronosrecall"] {
+            if let Some(project_dirs) = directories::ProjectDirs::from("", "", identity) {
+                let candidate = project_dirs.data_dir().join(DEFAULT_DB_DIR);
+                if candidate != current_db_dir && candidate.join(DATABASE_FILE_NAME).exists() {
+                    candidates.push(candidate.to_string_lossy().to_string());
+                }
+            }
+        }
+    }
+
+    candidates.sort();
+    candidates.dedup();
+    candidates
 }
 
 fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
@@ -1222,6 +1662,96 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM pragma_table_info('notebook_outline_nodes') WHERE name = 'updated_at'", [], |row| row.get(0))
             .unwrap();
         assert_eq!(outline_updated_at_column_count, 1);
+        let schema_version: i64 = conn
+            .query_row("SELECT MAX(version) FROM schema_migrations", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(schema_version, LATEST_SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn legacy_database_gets_backed_up_before_schema_migration() {
+        let temp = tempfile::tempdir().unwrap();
+        let db_path = temp.path().join(DATABASE_FILE_NAME);
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(
+                "
+                CREATE TABLE items (
+                    id TEXT PRIMARY KEY,
+                    type TEXT NOT NULL,
+                    customTitle TEXT,
+                    previewText TEXT,
+                    filePath TEXT UNIQUE,
+                    tags TEXT,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    createdAt INTEGER NOT NULL,
+                    updatedAt INTEGER NOT NULL,
+                    orderIndex INTEGER NOT NULL DEFAULT 0
+                );
+                INSERT INTO items (id, type, status, createdAt, updatedAt)
+                VALUES ('legacy-item', 'note', 'pending', 1, 1);
+                ",
+            )
+            .unwrap();
+        }
+
+        let conn = init_db(temp.path().to_str().unwrap()).unwrap();
+        let backup_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM data_backups", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(backup_count, 1);
+
+        let backup_path: String = conn
+            .query_row("SELECT backup_path FROM data_backups LIMIT 1", [], |row| row.get(0))
+            .unwrap();
+        assert!(Path::new(&backup_path).join(DATABASE_FILE_NAME).exists());
+
+        let item_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM items WHERE id = 'legacy-item'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(item_count, 1);
+    }
+
+    #[test]
+    fn protected_schema_initialization_is_idempotent() {
+        let temp = tempfile::tempdir().unwrap();
+        {
+            let conn = init_db(temp.path().to_str().unwrap()).unwrap();
+            conn.execute(
+                "INSERT INTO tasks (id, title, status, order_index, created_at, updated_at)
+                 VALUES ('task-1', 'Task', 'pending', 0, 1, 1)",
+                [],
+            )
+            .unwrap();
+        }
+
+        let conn = init_db(temp.path().to_str().unwrap()).unwrap();
+        let backup_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM data_backups", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(backup_count, 0);
+
+        let migration_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM schema_migrations WHERE version = ?1", [LATEST_SCHEMA_VERSION], |row| row.get(0))
+            .unwrap();
+        assert_eq!(migration_count, 1);
+    }
+
+    #[test]
+    fn restore_database_files_replaces_current_database_triplet() {
+        let temp = tempfile::tempdir().unwrap();
+        let current = temp.path().join("current");
+        let backup = temp.path().join("backup");
+        fs::create_dir_all(&current).unwrap();
+        fs::create_dir_all(&backup).unwrap();
+        fs::write(current.join(DATABASE_FILE_NAME), "current").unwrap();
+        fs::write(current.join("metadata.db-wal"), "current-wal").unwrap();
+        fs::write(backup.join(DATABASE_FILE_NAME), "backup").unwrap();
+
+        restore_database_files(&backup, &current).unwrap();
+
+        assert_eq!(fs::read_to_string(current.join(DATABASE_FILE_NAME)).unwrap(), "backup");
+        assert!(!current.join("metadata.db-wal").exists());
     }
 
     #[test]

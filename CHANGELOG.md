@@ -8,8 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-06-05
+
 ### Added
 
+- EN: Added data protection status, managed backup listing, manual database export, latest-backup restore, legacy data-directory detection, and a status-bar database protection panel.
+- ZH: 新增数据保护状态、受管备份列表、手动数据库导出、最新备份恢复、旧数据目录探测和状态栏数据库保护面板。
+- EN: Added protected SQLite schema migrations with migration metadata, pre-upgrade backups, WAL checkpoints, integrity checks, and idempotent startup tests.
+- ZH: 新增受保护 SQLite schema 迁移机制，包含迁移元数据、升级前备份、WAL checkpoint、完整性检查和幂等启动测试。
 - EN: Added subtask creation and completion controls inside the task properties editor, allowing parent task progress to update from child task status.
 - ZH: 在任务属性编辑器中新增子任务创建与完成控件，使父任务进度可随子任务状态更新。
 - EN: Added task `manual_progress` persistence so leaf tasks can keep an explicit progress percentage while parent tasks remain subtask-driven.
@@ -35,6 +41,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- EN: Replaced the bundled Tauri application icons with generated assets derived from the provided `icon.png`.
+- ZH: 使用提供的 `icon.png` 重新生成并替换 Tauri 应用图标资产。
 - EN: Stopped versioning SQLite WAL/SHM runtime artifacts under the Tauri dev database directory and ignored regenerated sidecar files.
 - ZH: 停止跟踪 Tauri 开发数据库目录下的 SQLite WAL/SHM 运行期产物，并忽略后续重新生成的辅助文件。
 - EN: Added development-only startup performance measurements for database initialization, initial review data loading, and deferred notebook mirror sync.

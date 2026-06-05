@@ -46,6 +46,10 @@ pub fn run() {
             database::upsert_task,
             database::complete_task,
             database::delete_task,
+            database::get_data_protection_status,
+            database::create_data_export,
+            database::list_data_backups,
+            database::restore_data_backup,
             fsrs_engine::calculate_card_fsrs,
             parser::scan_markdown_cards
         ])
