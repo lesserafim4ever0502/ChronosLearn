@@ -78,6 +78,12 @@ The status bar database panel shows the current schema version, integrity status
 
 ChronosLearn includes a Settings workspace for language, theme, startup view, reminders, appearance density, data protection actions, integration status, and diagnostics. The first i18n layer supports Chinese and English across the app shell, navigation, settings workspace, and data protection panel. Theme settings support system, light, and dark modes with shared UI tokens for the app shell and settings surfaces.
 
+## Planning System
+
+ChronosLearn separates long-lived tasks, notebook knowledge, schedule rules, calendar instances, and work sessions. The backend now includes tables for recurring schedule rules, schedule instances, and work sessions, while existing schedule lookups use time-range overlap so cross-day blocks are not missed. Enabled daily and weekly rules can be materialized idempotently into visible calendar schedules for the requested date range.
+
+The calendar workspace includes a month planning view with daily schedule load, review pressure, and completed focus minutes. Daily recommendations are rule-based in this phase: overdue and due FSRS cards come first, followed by unscheduled executable tasks or subtasks. Recommendations can be scheduled once for today or promoted into enabled daily rules. Parent tasks stay visible as progress containers while scheduled subtasks are hidden from the draggable task pool; a parent task becomes completed only after all direct subtasks are completed.
+
 ## 数据保护
 
 ChronosLearn 会保持内部应用数据身份为稳定的 `ChronosLearn`，即使后续用户可见产品名发生变化也不随意更改。正式版会在操作系统应用数据目录下保存 SQLite 数据库，路径形态为 `chronos_data/metadata.db`。
@@ -89,6 +95,12 @@ ChronosLearn 会保持内部应用数据身份为稳定的 `ChronosLearn`，即�
 ## 设置
 
 ChronosLearn 提供设置工作区，用于管理语言、主题、启动默认视图、提醒、界面密度、数据保护操作、集成状态和诊断开关。第一层 i18n 已覆盖应用壳、导航、设置工作区和数据保护面板，支持中文与 English 切换。主题设置支持跟随系统、浅色和深色模式，并通过共享 UI token 覆盖应用壳与设置界面。
+
+## 规划系统
+
+ChronosLearn 将长期任务、笔记知识、日程规则、日历实例和执行记录分层管理。后端已新增重复日程规则、日程实例和执行记录表；现有日程查询改为时间段重叠查询，因此跨天时间块不会因为开始时间落在前一天而漏查。启用的每日和每周规则可以按请求日期范围幂等展开成可见日程。
+
+日历工作区新增月规划视图，按天展示日程负载、复习压力和已完成专注分钟数。当前阶段的每日推荐采用确定性规则：逾期和今日到期的 FSRS 卡片优先，其次推荐未安排的可执行任务或子任务。推荐项可以一次性安排到今天，也可以提升为启用的每日规则。父任务会作为进度容器继续显示，已排进日程的子任务会从可拖任务池隐藏；只有所有直接子任务完成后，父任务才会自动完成。
 
 ## Integration Notes
 

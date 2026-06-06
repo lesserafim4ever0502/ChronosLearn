@@ -4,6 +4,7 @@ import {
   AlarmClock,
   ArrowDown,
   ArrowUp,
+  BarChart3,
   CalendarDays,
   Check,
   PanelLeftOpen,
@@ -21,10 +22,10 @@ import {
 import { useChronosStore } from "../store/useChronosStore";
 import { Inbox, Clock } from "lucide-react";
 import { TaskIcon, PomodoroIcon, SrsIcon } from "./icons";
-import { Schedule, ScheduleStatus, ScheduleType, Flashcard, NotebookOutlineNode, Task } from "../utils/tauriBridge";
+import { Schedule, ScheduleStatus, ScheduleType, Flashcard, NotebookOutlineNode, Task, MonthPlanningSummary, DailyRecommendation } from "../utils/tauriBridge";
 import InlineMarkdown from "./InlineMarkdown";
 
-type CalendarMode = "day" | "week";
+type CalendarMode = "day" | "week" | "month";
 
 interface DropSlot {
   dayIndex: number;
@@ -205,7 +206,14 @@ export default function CalendarGrid({
     items: dbItems = [],
     tasks = [],
     outlines = [],
+    monthPlanning = [],
+    dailyRecommendations = [],
+    scheduleRules = [],
     loadSchedulesBetween,
+    loadMonthPlanning,
+    loadDailyRecommendations,
+    loadScheduleRules,
+    saveScheduleRule,
     saveSchedule,
     loadTasks,
     saveTask,
@@ -256,21 +264,25 @@ export default function CalendarGrid({
     ? `${timeAxisWidth}px repeat(${visibleDates.length}, minmax(0, 1fr))`
     : `${timeAxisWidth}px repeat(${visibleDates.length}, minmax(240px, 1fr))`;
 
-  const routineTasks = useMemo<RoutineItem[]>(() => {
-    const scheduledTaskIds = new Set(
+  const scheduledTaskIds = useMemo(
+    () => new Set(
       schedules
         .map((s) => s.task_id)
-        .filter((id): id is string => !!id)
-    );
+        .filter((id): id is string => !!id),
+    ),
+    [schedules],
+  );
+
+  const routineTasks = useMemo<RoutineItem[]>(() => {
     return tasks
       .filter((task) => !task.archived_at && !task.parent_id && !scheduledTaskIds.has(task.id))
       .map(taskToRoutineItem);
-  }, [tasks, schedules]);
+  }, [scheduledTaskIds, tasks]);
 
   const routineSubtasksByParent = useMemo(() => {
     const grouped = new Map<string, RoutineItem[]>();
     tasks
-      .filter((task) => !task.archived_at && !!task.parent_id)
+      .filter((task) => !task.archived_at && !!task.parent_id && !scheduledTaskIds.has(task.id))
       .forEach((task) => {
         const parentId = task.parent_id;
         if (!parentId) return;
@@ -279,7 +291,7 @@ export default function CalendarGrid({
         grouped.set(parentId, children);
       });
     return grouped;
-  }, [tasks]);
+  }, [scheduledTaskIds, tasks]);
 
   const [archivedTasks, setArchivedTasks] = useState<{ id: string; title: string; archivedAt: number }[]>(() => {
     const stored = window.localStorage.getItem("chronoslearn.archivedTasks");
@@ -295,7 +307,8 @@ export default function CalendarGrid({
 
   useEffect(() => {
     void loadTasks();
-  }, [loadTasks]);
+    void loadScheduleRules();
+  }, [loadScheduleRules, loadTasks]);
 
   useEffect(() => {
     const stored = window.localStorage.getItem(legacyRoutineTasksStorageKey);
@@ -338,6 +351,17 @@ export default function CalendarGrid({
   useEffect(() => {
     void loadSchedulesBetween(visibleStartTime, visibleEndTime);
   }, [loadSchedulesBetween, visibleEndTime, visibleStartTime]);
+
+  useEffect(() => {
+    if (mode !== "month") return;
+    void loadMonthPlanning(visibleStartTime, visibleEndTime);
+  }, [loadMonthPlanning, mode, visibleEndTime, visibleStartTime]);
+
+  useEffect(() => {
+    const dayStart = startOfDay(now).getTime();
+    const dayEnd = addDays(startOfDay(now), 1).getTime();
+    void loadDailyRecommendations(dayStart, dayEnd);
+  }, [loadDailyRecommendations, now]);
 
   // 1. 同步恢复或计算初始位置，确保首帧直达目标，杜绝任何视觉回弹或抖动
   useLayoutEffect(() => {
@@ -551,6 +575,44 @@ export default function CalendarGrid({
       knowledge_ref_type: knowledgeRefType ?? (itemId ? "item" : null),
       knowledge_ref_id: knowledgeRefId ?? itemId,
     });
+  };
+
+  const scheduleRecommendation = async (recommendation: DailyRecommendation) => {
+    const start = dateAtMinutes(
+      startOfDay(now),
+      recommendation.kind === "review_queue" ? 20 * 60 : 9 * 60,
+    );
+    const end = new Date(start.getTime() + recommendation.estimated_minutes * 60_000);
+    await saveSchedule({
+      title: recommendation.title,
+      type: recommendation.kind === "review_queue" ? "srs_review" : "normal",
+      start_time: start.getTime(),
+      end_time: end.getTime(),
+      item_id: recommendation.item_id ?? null,
+      task_id: recommendation.task_id ?? null,
+      knowledge_ref_type: recommendation.knowledge_ref_type ?? null,
+      knowledge_ref_id: recommendation.knowledge_ref_id ?? null,
+    });
+  };
+
+  const createDailyRuleFromRecommendation = async (recommendation: DailyRecommendation) => {
+    const startMinutes = recommendation.kind === "review_queue" ? 20 * 60 : 9 * 60;
+    await saveScheduleRule({
+      title: recommendation.title,
+      task_id: recommendation.task_id ?? null,
+      item_id: recommendation.item_id ?? null,
+      knowledge_ref_type: recommendation.knowledge_ref_type ?? null,
+      knowledge_ref_id: recommendation.knowledge_ref_id ?? null,
+      frequency: recommendation.kind === "review_queue" ? "flexible_daily" : "daily",
+      weekdays: null,
+      start_date: startOfDay(now).getTime(),
+      end_date: null,
+      start_minutes: startMinutes,
+      duration_minutes: recommendation.estimated_minutes,
+      type: recommendation.kind === "review_queue" ? "srs_review" : "normal",
+      is_enabled: true,
+    });
+    await loadSchedulesBetween(visibleStartTime, visibleEndTime);
   };
 
   const moveSchedule = async (schedule: Schedule, slot: DropSlot) => {
@@ -808,6 +870,12 @@ export default function CalendarGrid({
               label="整周"
               onClick={() => setMode("week")}
             />
+            <ModeButton
+              active={mode === "month"}
+              icon={<BarChart3 size={15} />}
+              label="月视图"
+              onClick={() => setMode("month")}
+            />
           </div>
 
           <button
@@ -820,7 +888,19 @@ export default function CalendarGrid({
           </button>
         </div>
 
-        <div className="relative min-h-0 flex-1 overflow-hidden">
+        {mode === "month" ? (
+          <MonthPlanningView
+            monthPlanning={monthPlanning}
+            recommendations={dailyRecommendations}
+            ruleCount={scheduleRules.length}
+            today={today}
+            visibleDates={visibleDates}
+            onScheduleRecommendation={scheduleRecommendation}
+            onCreateDailyRule={createDailyRuleFromRecommendation}
+          />
+        ) : null}
+
+        <div className={`relative min-h-0 flex-1 overflow-hidden ${mode === "month" ? "hidden" : ""}`}>
         <div
           className="calendar-scroll-body h-full min-h-0"
           data-calendar-body-scroll="true"
@@ -3150,8 +3230,209 @@ function getVisibleDates(mode: CalendarMode, today: Date, weekStart: Date) {
   if (mode === "day") {
     return [today];
   }
+  if (mode === "month") {
+    const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+    const gridStart = getWeekStart(startOfDay(monthStart));
+    return Array.from({ length: 42 }, (_, index) => addDays(gridStart, index));
+  }
 
   return Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
+}
+
+function MonthPlanningView({
+  monthPlanning,
+  recommendations,
+  ruleCount,
+  today,
+  visibleDates,
+  onScheduleRecommendation,
+  onCreateDailyRule,
+}: {
+  monthPlanning: MonthPlanningSummary[];
+  recommendations: DailyRecommendation[];
+  ruleCount: number;
+  today: Date;
+  visibleDates: Date[];
+  onScheduleRecommendation: (recommendation: DailyRecommendation) => Promise<void>;
+  onCreateDailyRule: (recommendation: DailyRecommendation) => Promise<void>;
+}) {
+  const summaryByDay = useMemo(
+    () => new Map(monthPlanning.map((summary) => [startOfDay(new Date(summary.day_start)).getTime(), summary])),
+    [monthPlanning],
+  );
+  const currentMonth = today.getMonth();
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-[#d9d2c3] bg-[#fffdf9] p-4 shadow-sm">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0">
+          <div className="mb-3 flex items-end justify-between gap-3">
+            <div>
+              <h2 className="text-base font-black text-[#23352d]">
+                {today.toLocaleDateString("zh-CN", { year: "numeric", month: "long" })} 月规划
+              </h2>
+              <p className="mt-1 text-xs font-semibold text-[#647067]">
+                按天汇总日程负载、复习压力和任务完成情况。
+              </p>
+            </div>
+            <div className="hidden items-center gap-2 text-[11px] font-bold text-[#647067] sm:flex">
+              <span className="h-2 w-2 rounded-full bg-[#2f6f73]" /> 日程
+              <span className="h-2 w-2 rounded-full bg-[#bc5f4d]" /> 复习
+              <span className="h-2 w-2 rounded-full bg-[#d97706]" /> 完成
+            </div>
+          </div>
+
+          <div className="grid grid-cols-7 rounded-t-md border border-b-0 border-[#d9d2c3] bg-[#f8f5ee]">
+            {weekdayLabels.map((label) => (
+              <div className="border-r border-[#d9d2c3] px-2 py-2 text-center text-[11px] font-black text-[#647067] last:border-r-0" key={label}>
+                {label}
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 rounded-b-md border border-[#d9d2c3] bg-white">
+            {visibleDates.map((date) => {
+              const dayKey = startOfDay(date).getTime();
+              const summary = summaryByDay.get(dayKey);
+              const isToday = dayKey === today.getTime();
+              const isOutsideMonth = date.getMonth() !== currentMonth;
+              const scheduledHours = summary ? summary.scheduled_minutes / 60 : 0;
+              const reviewPressure = (summary?.due_cards ?? 0) + (summary?.overdue_cards ?? 0);
+              const loadLevel = Math.min(1, scheduledHours / 6);
+              return (
+                <div
+                  className={`min-h-[116px] border-r border-b border-[#eee8dc] p-2 last:border-r-0 ${
+                    isOutsideMonth ? "bg-[#fbfaf7] text-[#8a938c]" : "bg-[#fffdf9] text-[#23352d]"
+                  } ${isToday ? "ring-2 ring-inset ring-[#23352d]" : ""}`}
+                  key={date.toISOString()}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black tabular-nums">{date.getDate()}</span>
+                    {isToday ? (
+                      <span className="rounded bg-[#23352d] px-1.5 py-0.5 text-[9px] font-black text-white">今天</span>
+                    ) : null}
+                  </div>
+                  <div className="mt-3 space-y-2">
+                    <MonthMetric
+                      color="#2f6f73"
+                      label="安排"
+                      value={`${summary?.scheduled_minutes ?? 0}m`}
+                      width={loadLevel}
+                    />
+                    <MonthMetric
+                      color="#bc5f4d"
+                      label="复习"
+                      value={`${reviewPressure}`}
+                      width={Math.min(1, reviewPressure / 30)}
+                    />
+                    <MonthMetric
+                      color="#d97706"
+                      label="完成"
+                      value={`${Math.round((summary?.completed_focus_seconds ?? 0) / 60)}m`}
+                      width={Math.min(1, (summary?.completed_focus_seconds ?? 0) / (3 * 60 * 60))}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <DailyRecommendationPanel
+          recommendations={recommendations}
+          ruleCount={ruleCount}
+          onScheduleRecommendation={onScheduleRecommendation}
+          onCreateDailyRule={onCreateDailyRule}
+        />
+      </div>
+    </div>
+  );
+}
+
+function MonthMetric({
+  color,
+  label,
+  value,
+  width,
+}: {
+  color: string;
+  label: string;
+  value: string;
+  width: number;
+}) {
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-bold">
+        <span className="text-[#647067]">{label}</span>
+        <span className="tabular-nums text-[#435047]">{value}</span>
+      </div>
+      <div className="h-1.5 rounded-full bg-[#eee8dc]">
+        <div className="h-full rounded-full" style={{ backgroundColor: color, width: width <= 0 ? "0%" : `${Math.max(6, width * 100)}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function DailyRecommendationPanel({
+  recommendations,
+  ruleCount,
+  onScheduleRecommendation,
+  onCreateDailyRule,
+}: {
+  recommendations: DailyRecommendation[];
+  ruleCount: number;
+  onScheduleRecommendation: (recommendation: DailyRecommendation) => Promise<void>;
+  onCreateDailyRule: (recommendation: DailyRecommendation) => Promise<void>;
+}) {
+  return (
+    <aside className="min-w-0 rounded-md border border-[#d9d2c3] bg-[#fbfaf7] p-3">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-black text-[#23352d]">今日推荐</h3>
+          <p className="mt-1 text-[11px] font-semibold text-[#647067]">按复习压力和未安排任务排序 · {ruleCount} 条规则</p>
+        </div>
+        <Sparkles size={18} className="text-[#d97706]" />
+      </div>
+      <div className="space-y-2">
+        {recommendations.length === 0 ? (
+          <div className="rounded-md border border-dashed border-[#cfc7b6] bg-white px-3 py-5 text-center text-xs font-semibold text-[#647067]">
+            今天暂无推荐，当前负载比较平稳。
+          </div>
+        ) : (
+          recommendations.map((recommendation) => (
+            <div className="rounded-md border border-[#e5ded1] bg-white p-3 shadow-sm" key={recommendation.id}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-black text-[#23352d]">{recommendation.title}</div>
+                  <p className="mt-1 line-clamp-2 text-[11px] font-semibold leading-relaxed text-[#647067]">
+                    {recommendation.reason}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded bg-[#edf6f3] px-1.5 py-0.5 text-[10px] font-black text-[#2f6f73]">
+                  {recommendation.estimated_minutes}m
+                </span>
+              </div>
+              <button
+                className="mt-3 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-[#cfc7b6] bg-[#fffdf9] text-[11px] font-black text-[#23352d] transition hover:bg-[#eee8dc]"
+                onClick={() => void onScheduleRecommendation(recommendation)}
+                type="button"
+              >
+                <CalendarDays size={13} />
+                安排到今天
+              </button>
+              <button
+                className="mt-2 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-[#2f6f73]/35 bg-[#edf6f3] text-[11px] font-black text-[#2f6f73] transition hover:bg-[#dcefeb]"
+                onClick={() => void onCreateDailyRule(recommendation)}
+                type="button"
+              >
+                <Clock size={13} />
+                设为每日规则
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+    </aside>
+  );
 }
 
 function ModeButton({

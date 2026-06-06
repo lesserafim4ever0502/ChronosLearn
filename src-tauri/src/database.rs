@@ -1,6 +1,6 @@
 use crate::AppState;
 use crate::parser::ParsedFlashcard;
-use chrono::{Duration, Local, TimeZone};
+use chrono::{Datelike, Duration, Local, TimeZone};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -121,6 +121,69 @@ pub struct DataProtectionStatus {
 pub struct DataExportResult {
     pub export_path: String,
     pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ScheduleRule {
+    pub id: String,
+    pub title: String,
+    pub task_id: Option<String>,
+    pub item_id: Option<String>,
+    pub knowledge_ref_type: Option<String>,
+    pub knowledge_ref_id: Option<String>,
+    pub frequency: String,
+    pub weekdays: Option<String>,
+    pub start_date: i64,
+    pub end_date: Option<i64>,
+    pub start_minutes: Option<i64>,
+    pub duration_minutes: i64,
+    pub r#type: String,
+    pub is_enabled: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ScheduleRuleInput {
+    pub id: Option<String>,
+    pub title: String,
+    pub task_id: Option<String>,
+    pub item_id: Option<String>,
+    pub knowledge_ref_type: Option<String>,
+    pub knowledge_ref_id: Option<String>,
+    pub frequency: String,
+    pub weekdays: Option<String>,
+    pub start_date: i64,
+    pub end_date: Option<i64>,
+    pub start_minutes: Option<i64>,
+    pub duration_minutes: i64,
+    pub r#type: String,
+    pub is_enabled: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MonthPlanningSummary {
+    pub day_start: i64,
+    pub scheduled_minutes: i64,
+    pub completed_focus_seconds: i64,
+    pub due_cards: i64,
+    pub overdue_cards: i64,
+    pub pending_tasks: i64,
+    pub completed_tasks: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DailyRecommendation {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub reason: String,
+    pub priority_score: i64,
+    pub estimated_minutes: i64,
+    pub task_id: Option<String>,
+    pub item_id: Option<String>,
+    pub knowledge_ref_type: Option<String>,
+    pub knowledge_ref_id: Option<String>,
 }
 
 #[tauri::command]
@@ -830,6 +893,9 @@ pub fn complete_schedule_focus(schedule_id: String, duration_seconds: i64, state
         *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
     }
     let conn = guard.as_mut().ok_or("database is not initialized")?;
+    let schedule = get_schedule_by_id(conn, &schedule_id).map_err(|error| error.to_string())?;
+    let ended_at = now_millis();
+    let started_at = ended_at - duration_seconds.max(0) * 1000;
 
     conn.execute(
         "UPDATE schedules SET
@@ -837,6 +903,22 @@ pub fn complete_schedule_focus(schedule_id: String, duration_seconds: i64, state
             focus_duration = focus_duration + ?1
          WHERE id = ?2",
         params![duration_seconds, schedule_id],
+    ).map_err(|error| error.to_string())?;
+
+    conn.execute(
+        "INSERT INTO work_sessions (
+            id, schedule_id, task_id, knowledge_ref_type, knowledge_ref_id, started_at, ended_at, duration_seconds, source
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'focus_timer')",
+        params![
+            Uuid::new_v4().to_string(),
+            schedule_id,
+            schedule.task_id,
+            schedule.knowledge_ref_type,
+            schedule.knowledge_ref_id,
+            started_at,
+            ended_at,
+            duration_seconds.max(0)
+        ],
     ).map_err(|error| error.to_string())?;
 
     Ok(())
@@ -854,6 +936,127 @@ pub fn delete_schedule(id: String, state: State<'_, AppState>) -> Result<(), Str
         .map_err(|error| error.to_string())?;
 
     Ok(())
+}
+
+#[tauri::command]
+pub fn list_schedule_rules(state: State<'_, AppState>) -> Result<Vec<ScheduleRule>, String> {
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_ref().ok_or("database is not initialized")?;
+    query_schedule_rules(conn).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn upsert_schedule_rule(input: ScheduleRuleInput, state: State<'_, AppState>) -> Result<ScheduleRule, String> {
+    validate_schedule_rule_input(&input)?;
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_ref().ok_or("database is not initialized")?;
+    let id = input.id.clone().unwrap_or_else(|| Uuid::new_v4().to_string());
+    let now = now_millis();
+    let created_at = conn
+        .query_row("SELECT created_at FROM schedule_rules WHERE id = ?1", params![id], |row| row.get::<_, i64>(0))
+        .unwrap_or(now);
+
+    conn.execute(
+        "INSERT INTO schedule_rules (
+            id, title, task_id, item_id, knowledge_ref_type, knowledge_ref_id, frequency, weekdays,
+            start_date, end_date, start_minutes, duration_minutes, type, is_enabled, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+         ON CONFLICT(id) DO UPDATE SET
+            title = excluded.title,
+            task_id = excluded.task_id,
+            item_id = excluded.item_id,
+            knowledge_ref_type = excluded.knowledge_ref_type,
+            knowledge_ref_id = excluded.knowledge_ref_id,
+            frequency = excluded.frequency,
+            weekdays = excluded.weekdays,
+            start_date = excluded.start_date,
+            end_date = excluded.end_date,
+            start_minutes = excluded.start_minutes,
+            duration_minutes = excluded.duration_minutes,
+            type = excluded.type,
+            is_enabled = excluded.is_enabled,
+            updated_at = excluded.updated_at",
+        params![
+            id,
+            input.title.trim(),
+            input.task_id,
+            input.item_id,
+            input.knowledge_ref_type,
+            input.knowledge_ref_id,
+            input.frequency,
+            input.weekdays,
+            input.start_date,
+            input.end_date,
+            input.start_minutes,
+            input.duration_minutes,
+            input.r#type,
+            if input.is_enabled.unwrap_or(true) { 1 } else { 0 },
+            created_at,
+            now
+        ],
+    ).map_err(|error| error.to_string())?;
+
+    get_schedule_rule_by_id(conn, &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn materialize_schedule_rules_between(
+    start_time: i64,
+    end_time: i64,
+    state: State<'_, AppState>,
+) -> Result<Vec<Schedule>, String> {
+    if end_time <= start_time {
+        return Err("end_time must be greater than start_time".to_string());
+    }
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_mut().ok_or("database is not initialized")?;
+    materialize_schedule_rules(conn, start_time, end_time).map_err(|error| error.to_string())?;
+    query_schedules(conn, start_time, end_time).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn list_month_planning_summary(
+    start_time: i64,
+    end_time: i64,
+    state: State<'_, AppState>,
+) -> Result<Vec<MonthPlanningSummary>, String> {
+    if end_time <= start_time {
+        return Err("end_time must be greater than start_time".to_string());
+    }
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_ref().ok_or("database is not initialized")?;
+    query_month_planning_summary(conn, start_time, end_time).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn list_daily_recommendations(
+    day_start: i64,
+    day_end: i64,
+    limit: Option<i64>,
+    state: State<'_, AppState>,
+) -> Result<Vec<DailyRecommendation>, String> {
+    if day_end <= day_start {
+        return Err("day_end must be greater than day_start".to_string());
+    }
+    let mut guard = state.db.lock().map_err(|error| error.to_string())?;
+    if guard.is_none() {
+        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    }
+    let conn = guard.as_ref().ok_or("database is not initialized")?;
+    query_daily_recommendations(conn, day_start, day_end, limit.unwrap_or(6).clamp(1, 12))
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -935,6 +1138,7 @@ pub fn complete_task(id: String, state: State<'_, AppState>) -> Result<Vec<Task>
          WHERE id IN (SELECT id FROM descendants)",
         params![id, now],
     ).map_err(|error| error.to_string())?;
+    mark_completed_parents(conn, now).map_err(|error| error.to_string())?;
     query_tasks(conn).map_err(|error| error.to_string())
 }
 
@@ -1402,6 +1606,55 @@ fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
         CREATE INDEX IF NOT EXISTS idx_schedules_task ON schedules(task_id);
         CREATE INDEX IF NOT EXISTS idx_schedules_knowledge_ref ON schedules(knowledge_ref_type, knowledge_ref_id);
 
+        CREATE TABLE IF NOT EXISTS schedule_rules (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+            item_id TEXT REFERENCES items(id) ON DELETE SET NULL,
+            knowledge_ref_type TEXT,
+            knowledge_ref_id TEXT,
+            frequency TEXT NOT NULL,
+            weekdays TEXT,
+            start_date INTEGER NOT NULL,
+            end_date INTEGER,
+            start_minutes INTEGER,
+            duration_minutes INTEGER NOT NULL,
+            type TEXT NOT NULL,
+            is_enabled INTEGER NOT NULL DEFAULT 1,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_schedule_rules_enabled ON schedule_rules(is_enabled, start_date, end_date);
+        CREATE INDEX IF NOT EXISTS idx_schedule_rules_task ON schedule_rules(task_id);
+
+        CREATE TABLE IF NOT EXISTS schedule_instances (
+            id TEXT PRIMARY KEY,
+            rule_id TEXT REFERENCES schedule_rules(id) ON DELETE CASCADE,
+            schedule_id TEXT REFERENCES schedules(id) ON DELETE SET NULL,
+            day_start INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'planned',
+            is_exception INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_schedule_instances_day ON schedule_instances(day_start);
+        CREATE INDEX IF NOT EXISTS idx_schedule_instances_rule ON schedule_instances(rule_id);
+
+        CREATE TABLE IF NOT EXISTS work_sessions (
+            id TEXT PRIMARY KEY,
+            schedule_id TEXT REFERENCES schedules(id) ON DELETE SET NULL,
+            task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+            knowledge_ref_type TEXT,
+            knowledge_ref_id TEXT,
+            started_at INTEGER NOT NULL,
+            ended_at INTEGER NOT NULL,
+            duration_seconds INTEGER NOT NULL,
+            source TEXT NOT NULL,
+            created_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
+        );
+        CREATE INDEX IF NOT EXISTS idx_work_sessions_started ON work_sessions(started_at);
+        CREATE INDEX IF NOT EXISTS idx_work_sessions_task ON work_sessions(task_id);
+
         CREATE TABLE IF NOT EXISTS tasks (
             id TEXT PRIMARY KEY,
             parent_id TEXT REFERENCES tasks(id) ON DELETE CASCADE,
@@ -1523,7 +1776,7 @@ pub fn query_schedules(conn: &Connection, start: i64, end: i64) -> rusqlite::Res
     let mut statement = conn.prepare(
         "SELECT id, item_id, task_id, knowledge_ref_type, knowledge_ref_id, title, start_time, end_time, type, status, focus_duration, created_at
          FROM schedules
-         WHERE start_time >= ?1 AND start_time < ?2
+         WHERE start_time < ?2 AND end_time > ?1
          ORDER BY start_time ASC",
     )?;
 
@@ -1552,6 +1805,30 @@ fn get_task_by_id(conn: &Connection, id: &str) -> rusqlite::Result<Task> {
         .into_iter()
         .find(|task| task.id == id)
         .ok_or(rusqlite::Error::QueryReturnedNoRows)
+}
+
+fn mark_completed_parents(conn: &Connection, now: i64) -> rusqlite::Result<()> {
+    loop {
+        let changed = conn.execute(
+            "UPDATE tasks
+             SET status = 'completed', manual_progress = 100, updated_at = ?1
+             WHERE status != 'completed'
+               AND archived_at IS NULL
+               AND id IN (
+                    SELECT p.id
+                    FROM tasks p
+                    JOIN tasks c ON c.parent_id = p.id
+                    GROUP BY p.id
+                    HAVING COUNT(c.id) > 0
+                       AND SUM(CASE WHEN c.status = 'completed' THEN 1 ELSE 0 END) = COUNT(c.id)
+               )",
+            params![now],
+        )?;
+        if changed == 0 {
+            break;
+        }
+    }
+    Ok(())
 }
 
 pub fn query_tasks(conn: &Connection) -> rusqlite::Result<Vec<Task>> {
@@ -1596,6 +1873,331 @@ pub fn query_tasks(conn: &Connection) -> rusqlite::Result<Vec<Task>> {
     rows.collect()
 }
 
+fn get_schedule_rule_by_id(conn: &Connection, id: &str) -> rusqlite::Result<ScheduleRule> {
+    conn.query_row(
+        "SELECT id, title, task_id, item_id, knowledge_ref_type, knowledge_ref_id, frequency, weekdays,
+                start_date, end_date, start_minutes, duration_minutes, type, is_enabled, created_at, updated_at
+         FROM schedule_rules
+         WHERE id = ?1",
+        params![id],
+        schedule_rule_from_row,
+    )
+}
+
+fn query_schedule_rules(conn: &Connection) -> rusqlite::Result<Vec<ScheduleRule>> {
+    let mut statement = conn.prepare(
+        "SELECT id, title, task_id, item_id, knowledge_ref_type, knowledge_ref_id, frequency, weekdays,
+                start_date, end_date, start_minutes, duration_minutes, type, is_enabled, created_at, updated_at
+         FROM schedule_rules
+         ORDER BY is_enabled DESC, start_date ASC, updated_at DESC",
+    )?;
+    let rows = statement.query_map([], schedule_rule_from_row)?;
+    rows.collect()
+}
+
+fn query_enabled_schedule_rules_for_range(
+    conn: &Connection,
+    start: i64,
+    end: i64,
+) -> rusqlite::Result<Vec<ScheduleRule>> {
+    let mut statement = conn.prepare(
+        "SELECT id, title, task_id, item_id, knowledge_ref_type, knowledge_ref_id, frequency, weekdays,
+                start_date, end_date, start_minutes, duration_minutes, type, is_enabled, created_at, updated_at
+         FROM schedule_rules
+         WHERE is_enabled = 1
+           AND start_date < ?2
+           AND (end_date IS NULL OR end_date >= ?1)
+         ORDER BY start_date ASC, updated_at DESC",
+    )?;
+    let rows = statement.query_map(params![start, end], schedule_rule_from_row)?;
+    rows.collect()
+}
+
+fn materialize_schedule_rules(conn: &mut Connection, start: i64, end: i64) -> rusqlite::Result<usize> {
+    let rules = query_enabled_schedule_rules_for_range(conn, start, end)?;
+    let tx = conn.transaction()?;
+    let mut created_or_updated = 0;
+    let day_ms = 24 * 60 * 60 * 1000;
+    let mut day_start = start;
+    while day_start < end {
+        let day_end = day_start + day_ms;
+        for rule in &rules {
+            if !rule_applies_to_day(rule, day_start, day_end) {
+                continue;
+            }
+            let Some(start_minutes) = rule.start_minutes else {
+                continue;
+            };
+            let schedule_start = day_start + start_minutes * 60_000;
+            let schedule_end = schedule_start + rule.duration_minutes * 60_000;
+            if schedule_start >= end || schedule_end <= start {
+                continue;
+            }
+            let instance_id = format!("{}:{}", rule.id, day_start);
+            let schedule_id = format!("rule:{}:{}", rule.id, day_start);
+            tx.execute(
+                "INSERT INTO schedules (
+                    id, item_id, task_id, knowledge_ref_type, knowledge_ref_id, title, start_time, end_time, type, status, focus_duration, created_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'pending', 0, ?10)
+                 ON CONFLICT(id) DO UPDATE SET
+                    item_id = excluded.item_id,
+                    task_id = excluded.task_id,
+                    knowledge_ref_type = excluded.knowledge_ref_type,
+                    knowledge_ref_id = excluded.knowledge_ref_id,
+                    title = excluded.title,
+                    start_time = excluded.start_time,
+                    end_time = excluded.end_time,
+                    type = excluded.type
+                 WHERE schedules.status != 'completed'",
+                params![
+                    schedule_id,
+                    rule.item_id.as_deref(),
+                    rule.task_id.as_deref(),
+                    rule.knowledge_ref_type.as_deref(),
+                    rule.knowledge_ref_id.as_deref(),
+                    rule.title.as_str(),
+                    schedule_start,
+                    schedule_end,
+                    rule.r#type.as_str(),
+                    rule.created_at,
+                ],
+            )?;
+            tx.execute(
+                "INSERT INTO schedule_instances (
+                    id, rule_id, schedule_id, day_start, status, is_exception, created_at, updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, 'planned', 0, ?5, ?5)
+                 ON CONFLICT(id) DO UPDATE SET
+                    schedule_id = excluded.schedule_id,
+                    day_start = excluded.day_start,
+                    updated_at = excluded.updated_at",
+                params![instance_id, rule.id.as_str(), schedule_id, day_start, now_millis()],
+            )?;
+            created_or_updated += 1;
+        }
+        day_start += day_ms;
+    }
+    tx.commit()?;
+    Ok(created_or_updated)
+}
+
+fn rule_applies_to_day(rule: &ScheduleRule, day_start: i64, day_end: i64) -> bool {
+    if rule.start_date >= day_end {
+        return false;
+    }
+    if let Some(end_date) = rule.end_date {
+        if end_date < day_start {
+            return false;
+        }
+    }
+    match rule.frequency.as_str() {
+        "daily" | "flexible_daily" => true,
+        "weekly" => rule.weekdays.as_deref().is_some_and(|weekdays| {
+            let weekday = Local
+                .timestamp_millis_opt(day_start)
+                .single()
+                .map(|date| date.weekday().num_days_from_sunday().to_string());
+            weekday.is_some_and(|value| {
+                weekdays
+                    .split(',')
+                    .map(str::trim)
+                    .any(|candidate| candidate == value)
+            })
+        }),
+        _ => false,
+    }
+}
+
+fn schedule_rule_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ScheduleRule> {
+    let is_enabled: i64 = row.get(13)?;
+    Ok(ScheduleRule {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        task_id: row.get(2)?,
+        item_id: row.get(3)?,
+        knowledge_ref_type: row.get(4)?,
+        knowledge_ref_id: row.get(5)?,
+        frequency: row.get(6)?,
+        weekdays: row.get(7)?,
+        start_date: row.get(8)?,
+        end_date: row.get(9)?,
+        start_minutes: row.get(10)?,
+        duration_minutes: row.get(11)?,
+        r#type: row.get(12)?,
+        is_enabled: is_enabled != 0,
+        created_at: row.get(14)?,
+        updated_at: row.get(15)?,
+    })
+}
+
+fn query_month_planning_summary(
+    conn: &Connection,
+    start: i64,
+    end: i64,
+) -> rusqlite::Result<Vec<MonthPlanningSummary>> {
+    let mut summaries = Vec::new();
+    let day_ms = 24 * 60 * 60 * 1000;
+    let mut day_start = start;
+    while day_start < end {
+        let day_end = (day_start + day_ms).min(end);
+        let scheduled_minutes = query_scheduled_minutes(conn, day_start, day_end)?;
+        let completed_focus_seconds: i64 = conn.query_row(
+            "SELECT COALESCE(SUM(duration_seconds), 0)
+             FROM work_sessions
+             WHERE started_at < ?2 AND ended_at > ?1",
+            params![day_start, day_end],
+            |row| row.get(0),
+        )?;
+        let due_cards: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM flashcards WHERE next_review >= ?1 AND next_review < ?2",
+            params![day_start, day_end],
+            |row| row.get(0),
+        )?;
+        let overdue_cards: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM flashcards WHERE next_review < ?1",
+            params![day_start],
+            |row| row.get(0),
+        )?;
+        let pending_tasks: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM tasks WHERE status != 'completed' AND archived_at IS NULL",
+            [],
+            |row| row.get(0),
+        )?;
+        let completed_tasks: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM tasks WHERE status = 'completed' AND updated_at >= ?1 AND updated_at < ?2",
+            params![day_start, day_end],
+            |row| row.get(0),
+        )?;
+
+        summaries.push(MonthPlanningSummary {
+            day_start,
+            scheduled_minutes,
+            completed_focus_seconds,
+            due_cards,
+            overdue_cards,
+            pending_tasks,
+            completed_tasks,
+        });
+        day_start += day_ms;
+    }
+    Ok(summaries)
+}
+
+fn query_scheduled_minutes(conn: &Connection, start: i64, end: i64) -> rusqlite::Result<i64> {
+    let mut statement = conn.prepare(
+        "SELECT start_time, end_time FROM schedules WHERE start_time < ?2 AND end_time > ?1",
+    )?;
+    let rows = statement.query_map(params![start, end], |row| {
+        Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
+    })?;
+    let mut minutes = 0;
+    for row in rows {
+        let (schedule_start, schedule_end) = row?;
+        let overlap_start = schedule_start.max(start);
+        let overlap_end = schedule_end.min(end);
+        if overlap_end > overlap_start {
+            minutes += (overlap_end - overlap_start) / 60_000;
+        }
+    }
+    Ok(minutes)
+}
+
+fn query_daily_recommendations(
+    conn: &Connection,
+    day_start: i64,
+    day_end: i64,
+    limit: i64,
+) -> rusqlite::Result<Vec<DailyRecommendation>> {
+    let mut recommendations = Vec::new();
+    let overdue_cards: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM flashcards WHERE next_review < ?1",
+        params![day_start],
+        |row| row.get(0),
+    )?;
+    let due_cards: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM flashcards WHERE next_review >= ?1 AND next_review < ?2",
+        params![day_start, day_end],
+        |row| row.get(0),
+    )?;
+    if overdue_cards + due_cards > 0 {
+        let priority_score = 10_000 + overdue_cards * 20 + due_cards * 10;
+        let estimated_minutes = ((overdue_cards + due_cards) * 2).clamp(15, 45);
+        let reason = if overdue_cards > 0 {
+            format!("{overdue_cards} 张逾期卡片，{due_cards} 张今日到期")
+        } else {
+            format!("{due_cards} 张卡片今日到期")
+        };
+        recommendations.push(DailyRecommendation {
+            id: "review-due-flashcards".to_string(),
+            kind: "review_queue".to_string(),
+            title: "今日 FSRS 复习队列".to_string(),
+            reason,
+            priority_score,
+            estimated_minutes,
+            task_id: None,
+            item_id: None,
+            knowledge_ref_type: None,
+            knowledge_ref_id: None,
+        });
+    }
+
+    let mut task_statement = conn.prepare(
+        "SELECT t.id, t.title, t.parent_id, t.manual_progress, t.created_at,
+                COUNT(c.id) AS total_subtasks
+         FROM tasks t
+         LEFT JOIN tasks c ON c.parent_id = t.id
+         WHERE t.status != 'completed'
+           AND t.archived_at IS NULL
+           AND NOT EXISTS (
+                SELECT 1 FROM schedules s
+                WHERE s.task_id = t.id
+                  AND s.status != 'completed'
+                  AND s.start_time < ?2
+                  AND s.end_time > ?1
+           )
+         GROUP BY t.id, t.title, t.parent_id, t.manual_progress, t.created_at
+         ORDER BY t.parent_id IS NOT NULL DESC, t.created_at ASC",
+    )?;
+    let task_rows = task_statement.query_map(params![day_start, day_end], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, Option<String>>(2)?,
+            row.get::<_, i64>(3)?,
+            row.get::<_, i64>(4)?,
+            row.get::<_, i64>(5)?,
+        ))
+    })?;
+
+    for row in task_rows {
+        let (id, title, parent_id, manual_progress, created_at, total_subtasks) = row?;
+        if parent_id.is_none() && total_subtasks > 0 {
+            continue;
+        }
+        let age_days = ((day_start - created_at).max(0) / (24 * 60 * 60 * 1000)).min(30);
+        let priority_score = 5_000 + age_days * 20 + (100 - manual_progress.clamp(0, 100));
+        recommendations.push(DailyRecommendation {
+            id: format!("task-{id}"),
+            kind: if parent_id.is_some() { "subtask".to_string() } else { "task".to_string() },
+            title,
+            reason: if parent_id.is_some() {
+                "未完成子任务，适合直接拖入今天的时间块".to_string()
+            } else {
+                "未安排的独立任务，适合补进今日计划".to_string()
+            },
+            priority_score,
+            estimated_minutes: 30,
+            task_id: Some(id),
+            item_id: None,
+            knowledge_ref_type: None,
+            knowledge_ref_id: None,
+        });
+    }
+
+    recommendations.sort_by(|a, b| b.priority_score.cmp(&a.priority_score));
+    recommendations.truncate(limit as usize);
+    Ok(recommendations)
+}
+
 fn validate_schedule_input(input: &ScheduleInput) -> Result<(), String> {
     if input.title.trim().is_empty() {
         return Err("schedule title cannot be empty".to_string());
@@ -1605,6 +2207,32 @@ fn validate_schedule_input(input: &ScheduleInput) -> Result<(), String> {
     }
     if input.r#type != "normal" && input.r#type != "srs_review" {
         return Err("schedule type must be normal or srs_review".to_string());
+    }
+    if let Some(ref ref_type) = input.knowledge_ref_type {
+        if ref_type != "item" && ref_type != "outline" {
+            return Err("knowledge_ref_type must be item or outline".to_string());
+        }
+    }
+    Ok(())
+}
+
+fn validate_schedule_rule_input(input: &ScheduleRuleInput) -> Result<(), String> {
+    if input.title.trim().is_empty() {
+        return Err("schedule rule title cannot be empty".to_string());
+    }
+    if !matches!(input.frequency.as_str(), "daily" | "weekly" | "flexible_daily") {
+        return Err("schedule rule frequency must be daily, weekly, or flexible_daily".to_string());
+    }
+    if input.duration_minutes <= 0 || input.duration_minutes > 24 * 60 {
+        return Err("schedule rule duration_minutes must be between 1 and 1440".to_string());
+    }
+    if let Some(start_minutes) = input.start_minutes {
+        if !(0..24 * 60).contains(&start_minutes) {
+            return Err("schedule rule start_minutes must be between 0 and 1439".to_string());
+        }
+    }
+    if input.r#type != "normal" && input.r#type != "srs_review" {
+        return Err("schedule rule type must be normal or srs_review".to_string());
     }
     if let Some(ref ref_type) = input.knowledge_ref_type {
         if ref_type != "item" && ref_type != "outline" {
@@ -1819,6 +2447,69 @@ mod tests {
         ).unwrap();
         let parent = get_task_by_id(&conn, "parent").unwrap();
         assert_eq!(parent.progress, 100);
+    }
+
+    #[test]
+    fn completing_all_children_marks_parent_completed_without_archiving() {
+        let temp = tempfile::tempdir().unwrap();
+        let conn = init_db(temp.path().to_str().unwrap()).unwrap();
+        let now = now_millis();
+        conn.execute(
+            "INSERT INTO tasks (id, parent_id, title, status, order_index, created_at, updated_at)
+             VALUES ('parent', NULL, 'Parent', 'pending', 0, ?1, ?1),
+                    ('child-a', 'parent', 'A', 'completed', 0, ?1, ?1),
+                    ('child-b', 'parent', 'B', 'completed', 1, ?1, ?1)",
+            params![now],
+        ).unwrap();
+
+        mark_completed_parents(&conn, now).unwrap();
+
+        let parent = get_task_by_id(&conn, "parent").unwrap();
+        assert_eq!(parent.status, "completed");
+        assert_eq!(parent.progress, 100);
+        assert_eq!(parent.archived_at, None);
+    }
+
+    #[test]
+    fn schedule_queries_include_cross_day_overlap() {
+        let temp = tempfile::tempdir().unwrap();
+        let conn = init_db(temp.path().to_str().unwrap()).unwrap();
+        let day_start = 1_700_000_000_000;
+        let previous_night = day_start - 60 * 60 * 1000;
+        let early_morning = day_start + 2 * 60 * 60 * 1000;
+        conn.execute(
+            "INSERT INTO schedules (id, title, start_time, end_time, type, status, focus_duration, created_at)
+             VALUES ('cross-day', 'Cross day', ?1, ?2, 'normal', 'pending', 0, ?1)",
+            params![previous_night, early_morning],
+        ).unwrap();
+
+        let schedules = query_schedules(&conn, day_start, day_start + 24 * 60 * 60 * 1000).unwrap();
+
+        assert_eq!(schedules.len(), 1);
+        assert_eq!(schedules[0].id, "cross-day");
+    }
+
+    #[test]
+    fn materializes_daily_rules_idempotently() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut conn = init_db(temp.path().to_str().unwrap()).unwrap();
+        let day_start = 1_700_000_000_000;
+        conn.execute(
+            "INSERT INTO schedule_rules (
+                id, title, frequency, start_date, start_minutes, duration_minutes, type, is_enabled, created_at, updated_at
+             ) VALUES ('daily-review', 'Daily review', 'daily', ?1, 1200, 30, 'srs_review', 1, ?1, ?1)",
+            params![day_start],
+        ).unwrap();
+
+        let first = materialize_schedule_rules(&mut conn, day_start, day_start + 2 * 24 * 60 * 60 * 1000).unwrap();
+        let second = materialize_schedule_rules(&mut conn, day_start, day_start + 2 * 24 * 60 * 60 * 1000).unwrap();
+        let schedule_count: i64 = conn.query_row("SELECT COUNT(*) FROM schedules", [], |row| row.get(0)).unwrap();
+        let instance_count: i64 = conn.query_row("SELECT COUNT(*) FROM schedule_instances", [], |row| row.get(0)).unwrap();
+
+        assert_eq!(first, 2);
+        assert_eq!(second, 2);
+        assert_eq!(schedule_count, 2);
+        assert_eq!(instance_count, 2);
     }
 
     #[test]

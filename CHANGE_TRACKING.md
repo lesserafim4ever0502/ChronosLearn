@@ -477,3 +477,35 @@ Realtime source checked: web time lookup for UTC+08:00 reporting Jun 1, 2026, 9:
 - `src-tauri/src/parser.rs`: L28-151 -> L28-173, +40 -5
 - `src-tauri/src/parser.rs`: L1-173 -> L1-185, +13 -1
 - `src-tauri/src/parser.rs`: L1-185 -> L1-248, +53 -4
+
+## Planning System Foundations and Month View
+Timestamp: 2026-06-06 11:11:31 CST (UTC+08:00)
+Realtime source checked: web time lookup for UTC+08:00.
+
+## Metrics Only
+
+- `src-tauri/src/database.rs`: L1-1935 -> L1-2473, +539 -1
+- `src-tauri/src/lib.rs`: L1-58 -> L1-62, +4 -0
+- `src/components/CalendarGrid.tsx`: L1-3233 -> L1-3470, +247 -10
+- `src/store/useChronosStore.ts`: L1-297 -> L1-325, +28 -0
+- `src/utils/tauriBridge.ts`: L1-642 -> L1-851, +210 -1
+- `README.md`: L1-99 -> L1-111, +12 -0
+- `CODEMAP.md`: L1-46 -> L1-46, +8 -8
+- `CHANGELOG.md`: L1-247 -> L1-258, +11 -0
+- `CHANGE_TRACKING.md`: L1-479 -> L1-495, +16 -0
+
+## Schedule Rule Materialization
+Timestamp: 2026-06-06 11:22:38 CST (UTC+08:00)
+Realtime source checked: web time lookup for UTC+08:00.
+
+## Metrics Only
+
+- `src-tauri/src/database.rs`: L1-1935 -> L1-2626, +693 -2
+- `src-tauri/src/lib.rs`: L1-58 -> L1-63, +5 -0
+- `src/components/CalendarGrid.tsx`: L1-3233 -> L1-3514, +292 -11
+- `src/store/useChronosStore.ts`: L1-297 -> L1-352, +56 -1
+- `src/utils/tauriBridge.ts`: L1-642 -> L1-912, +271 -1
+- `README.md`: L1-99 -> L1-111, +12 -0
+- `CODEMAP.md`: L1-46 -> L1-46, +8 -8
+- `CHANGELOG.md`: L1-247 -> L1-262, +15 -0
+- `CHANGE_TRACKING.md`: L1-495 -> L1-511, +16 -0

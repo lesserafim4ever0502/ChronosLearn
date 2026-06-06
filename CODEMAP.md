@@ -11,8 +11,8 @@
 
 - `src-tauri/src/lib.rs`: Tauri builder, managed app state, command registration, and Named Pipe startup.
 - `src-tauri/src/lib.rs`: Tauri builder、托管状态、命令注册和 Named Pipe 启动。
-- `src-tauri/src/database.rs`: SQLite WAL schema, protected schema migrations, migration backups, integrity checks, schedule persistence, notebook mirror sync, flashcard queries, whiteboard graph metadata, and cleanup tests.
-- `src-tauri/src/database.rs`: SQLite WAL 建表、受保护 schema 迁移、迁移备份、完整性检查、日程持久化、notebook 镜像同步、闪卡查询、白板图谱元数据和清理测试。
+- `src-tauri/src/database.rs`: SQLite WAL schema, protected schema migrations, migration backups, integrity checks, schedule persistence, planning rules, rule materialization, work sessions, month summaries, daily recommendations, notebook mirror sync, flashcard queries, whiteboard graph metadata, and cleanup tests.
+- `src-tauri/src/database.rs`: SQLite WAL 建表、受保护 schema 迁移、迁移备份、完整性检查、日程持久化、规划规则、规则物化、执行记录、月摘要、每日推荐、notebook 镜像同步、闪卡查询、白板图谱元数据和清理测试。
 - `src-tauri/src/parser.rs`: Markdown `::` and `==cloze==` flashcard parser with notebook metadata extraction, sample-file exclusion, dev-safe path resolution, and unit tests.
 - `src-tauri/src/parser.rs`: Markdown `::` 与 `==cloze==` 闪卡解析器，包含笔记元数据提取、示例文件排除、开发模式路径解析与单元测试。
 - `src-tauri/src/fsrs_engine.rs`: Rust-side background scheduling command for card review updates.
@@ -32,15 +32,15 @@
 - `src/store/useSettingsStore.ts`: 持久化 Zustand 设置状态，管理语言、主题、启动视图、提醒、密度和诊断开关。
 - `src/components/icons.tsx`: Custom minimalist line SVG icon collection (TaskIcon, PomodoroIcon, SrsIcon).
 - `src/components/icons.tsx`: 纯手工绘制的 React 极简线条 SVG 图标库。
-- `src/components/CalendarGrid.tsx`: Weekly time block grid and uncontrolled pointer drag behavior.
-- `src/components/CalendarGrid.tsx`: 周时间块网格与非受控 pointer 拖拽行为。
+- `src/components/CalendarGrid.tsx`: Day/week time block grid, month planning view, daily recommendation panel, daily-rule promotion controls, task pool filtering, and uncontrolled pointer drag behavior.
+- `src/components/CalendarGrid.tsx`: 日/周时间块网格、月规划视图、每日推荐面板、每日规则提升控件、任务池过滤与非受控 pointer 拖拽行为。
 - `src/components/FocusTimer.tsx`: Pomodoro focus overlay and HTML audio cleanup.
 - `src/components/FocusTimer.tsx`: 番茄钟专注浮层与 HTML audio 清理。
 - `src/components/WhiteboardCanvas.tsx`: Lazy-loaded ReactFlow learning-plan graph with automatic note/schedule nodes, persisted custom edges, side inspector, and flashcard drilldown.
 - `src/components/WhiteboardCanvas.tsx`: 懒加载的 ReactFlow 学习计划图，支持自动笔记/日程节点、持久化自定义边、右侧详情栏和闪卡下钻。
 - `src/components/CardReviewSession.tsx`: Three-column FSRS review workspace with queue filtering, active recall canvas, note context, rating stats, and sync status.
 - `src/components/CardReviewSession.tsx`: 三栏 FSRS 复习工作台，包含队列筛选、主动回忆卡片区、笔记上下文、评分统计和同步状态。
-- `src/store/useChronosStore.ts`: Zustand state for schedules, full/due flashcards, sync summaries, review selection, whiteboard selection, and persistence actions.
-- `src/store/useChronosStore.ts`: Zustand 日程、全量/待复习闪卡、同步摘要、复习选择、白板选择和持久化动作状态。
-- `src/utils/tauriBridge.ts`: Typed Tauri command wrapper for structured sync, full flashcard listing, enriched whiteboard data, and dev-browser fallback.
-- `src/utils/tauriBridge.ts`: 类型化 Tauri 命令封装，支持结构化同步、全量闪卡列表、增强白板数据和开发浏览器 fallback。
+- `src/store/useChronosStore.ts`: Zustand state for schedules, schedule rules, planning summaries, daily recommendations, full/due flashcards, sync summaries, review selection, whiteboard selection, and persistence actions.
+- `src/store/useChronosStore.ts`: Zustand 日程、日程规则、规划摘要、每日推荐、全量/待复习闪卡、同步摘要、复习选择、白板选择和持久化动作状态。
+- `src/utils/tauriBridge.ts`: Typed Tauri command wrapper for planning APIs, rule materialization, structured sync, full flashcard listing, enriched whiteboard data, and dev-browser fallback.
+- `src/utils/tauriBridge.ts`: 类型化 Tauri 命令封装，支持规划 API、规则物化、结构化同步、全量闪卡列表、增强白板数据和开发浏览器 fallback。

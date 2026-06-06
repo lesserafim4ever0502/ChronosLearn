@@ -2,9 +2,12 @@ import { create } from "zustand";
 import {
   initDatabase as invokeInitDatabase,
   listSchedulesBetween,
+  materializeScheduleRulesBetween,
   listTodaySchedules,
   Schedule,
   ScheduleInput,
+  ScheduleRule,
+  ScheduleRuleInput,
   upsertSchedule,
   Flashcard,
   scanAndSyncFlashcards,
@@ -21,10 +24,16 @@ import {
   Task,
   TaskInput,
   NotebookOutlineNode,
+  MonthPlanningSummary,
+  DailyRecommendation,
   listTasks,
   upsertTask,
   completeTask as invokeCompleteTask,
   deleteTask as invokeDeleteTask,
+  listMonthPlanningSummary,
+  listDailyRecommendations,
+  listScheduleRules,
+  upsertScheduleRule,
 } from "../utils/tauriBridge";
 
 interface ReviewPool {
@@ -34,10 +43,13 @@ interface ReviewPool {
 
 interface ChronosState {
   schedules: Schedule[];
+  scheduleRules: ScheduleRule[];
   dueFlashcards: Flashcard[];
   allFlashcards: Flashcard[];
   tasks: Task[];
   outlines: NotebookOutlineNode[];
+  monthPlanning: MonthPlanningSummary[];
+  dailyRecommendations: DailyRecommendation[];
   items: Array<{
     id: string;
     title: string | null;
@@ -55,8 +67,12 @@ interface ChronosState {
   initDatabase: (dbDir: string) => Promise<void>;
   loadTodaySchedules: () => Promise<void>;
   loadSchedulesBetween: (startTime: number, endTime: number) => Promise<void>;
+  loadScheduleRules: () => Promise<void>;
+  saveScheduleRule: (input: ScheduleRuleInput) => Promise<ScheduleRule>;
   saveSchedule: (input: ScheduleInput) => Promise<Schedule>;
   loadTasks: () => Promise<void>;
+  loadMonthPlanning: (startTime: number, endTime: number) => Promise<void>;
+  loadDailyRecommendations: (dayStart: number, dayEnd: number) => Promise<void>;
   saveTask: (input: TaskInput) => Promise<Task>;
   completeTask: (id: string) => Promise<void>;
   removeTask: (id: string) => Promise<void>;
@@ -78,10 +94,13 @@ let latestScheduleRequest = 0;
 
 export const useChronosStore = create<ChronosState>((set, get) => ({
   schedules: [],
+  scheduleRules: [],
   dueFlashcards: [],
   allFlashcards: [],
   tasks: [],
   outlines: [],
+  monthPlanning: [],
+  dailyRecommendations: [],
   items: [],
   reviewPool: {
     dueCount: 0,
@@ -117,7 +136,10 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
     const requestId = ++latestScheduleRequest;
     set({ isLoading: true });
     try {
-      const schedules = await listSchedulesBetween(startTime, endTime);
+      let schedules = await materializeScheduleRulesBetween(startTime, endTime);
+      if (schedules.length === 0) {
+        schedules = await listSchedulesBetween(startTime, endTime);
+      }
       if (requestId === latestScheduleRequest) {
         set({ schedules });
       }
@@ -145,6 +167,39 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
       set({ tasks });
     } catch (e) {
       console.error("failed to load tasks:", e);
+    }
+  },
+
+  async loadScheduleRules() {
+    try {
+      const scheduleRules = await listScheduleRules();
+      set({ scheduleRules });
+    } catch (e) {
+      console.error("failed to load schedule rules:", e);
+    }
+  },
+
+  async saveScheduleRule(input) {
+    const saved = await upsertScheduleRule(input);
+    await get().loadScheduleRules();
+    return saved;
+  },
+
+  async loadMonthPlanning(startTime, endTime) {
+    try {
+      const monthPlanning = await listMonthPlanningSummary(startTime, endTime);
+      set({ monthPlanning });
+    } catch (e) {
+      console.error("failed to load month planning:", e);
+    }
+  },
+
+  async loadDailyRecommendations(dayStart, dayEnd) {
+    try {
+      const dailyRecommendations = await listDailyRecommendations(dayStart, dayEnd);
+      set({ dailyRecommendations });
+    } catch (e) {
+      console.error("failed to load daily recommendations:", e);
     }
   },
 

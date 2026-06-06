@@ -14,6 +14,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - ZH: 新增设置工作区，持久化管理语言、主题、启动视图、提醒、紧凑模式、数据保护、集成和诊断偏好。
 - EN: Added a lightweight Chinese/English i18n layer and light/dark/system theme tokens for the app shell, settings workspace, and data protection panel.
 - ZH: 新增轻量中英文 i18n 层，并为应用壳、设置工作区和数据保护面板提供浅色、深色、跟随系统主题 token。
+- EN: Added planning-system foundations with schedule rules, schedule instances, work sessions, month planning summaries, and daily rule-based recommendations.
+- ZH: 新增规划系统基础能力，包含日程规则、日程实例、执行记录、月规划摘要和基于规则的每日推荐。
+- EN: Added a calendar month planning view showing daily schedule load, review pressure, completed focus minutes, and actionable daily recommendations.
+- ZH: 新增日历月规划视图，按天展示日程负载、复习压力、已完成专注分钟数和可执行每日推荐。
+- EN: Added idempotent schedule-rule materialization so enabled daily and weekly rules generate visible schedules for the requested date range.
+- ZH: 新增幂等日程规则物化能力，使启用的每日和每周规则可按请求日期范围生成可见日程。
+- EN: Added a daily-rule promotion action for recommended review queues, tasks, and subtasks.
+- ZH: 新增推荐项提升为每日规则的操作，支持复习队列、任务和子任务。
+
+### Changed
+
+- EN: Changed schedule range queries to use time overlap so cross-day schedules are included in the visible range.
+- ZH: 将日程范围查询改为时间段重叠匹配，使跨天日程能进入当前可见范围。
+- EN: Changed task completion behavior so parent tasks become completed after all direct subtasks are completed, while scheduled subtasks are hidden from the draggable task pool.
+- ZH: 调整任务完成行为：所有直接子任务完成后父任务自动完成，同时已排期子任务会从可拖任务池隐藏。
 
 ## [1.0.0] - 2026-06-05
 
