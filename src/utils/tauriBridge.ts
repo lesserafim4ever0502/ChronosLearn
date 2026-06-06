@@ -137,7 +137,7 @@ export interface MonthPlanningSummary {
 
 export interface DailyRecommendation {
   id: string;
-  kind: "review_queue" | "task" | "subtask" | string;
+  kind: "review_outline" | "review_queue" | "task" | "subtask" | string;
   title: string;
   reason: string;
   priority_score: number;
@@ -723,8 +723,8 @@ function buildMockMonthPlanningSummary(startTime: number, endTime: number): Mont
       completed_focus_seconds: schedules
         .filter((schedule) => schedule.status === "completed" && schedule.start_time < dayEnd && schedule.end_time > dayStart)
         .reduce((sum, schedule) => sum + schedule.focus_duration, 0),
-      due_cards: cards.filter((card) => card.next_review >= dayStart && card.next_review < dayEnd).length,
-      overdue_cards: cards.filter((card) => card.next_review < dayStart).length,
+      due_cards: cards.filter((card) => card.last_review !== null && card.last_review >= dayStart && card.last_review < dayEnd).length,
+      overdue_cards: dayStart <= startOfToday() ? cards.filter((card) => card.next_review < dayStart).length : 0,
       pending_tasks: tasks.filter((task) => task.status !== "completed" && !task.archived_at).length,
       completed_tasks: tasks.filter((task) => task.status === "completed" && task.updated_at >= dayStart && task.updated_at < dayEnd).length,
     });
@@ -736,19 +736,29 @@ function buildMockDailyRecommendations(dayStart: number, dayEnd: number, limit: 
   const cards = readMockFlashcards();
   const tasks = readMockTasks();
   const schedules = readMockSchedules();
-  const dueCards = cards.filter((card) => card.next_review >= dayStart && card.next_review < dayEnd).length;
-  const overdueCards = cards.filter((card) => card.next_review < dayStart).length;
   const recommendations: DailyRecommendation[] = [];
-  if (dueCards + overdueCards > 0) {
+  const cardsByOutline = new Map<string, Flashcard[]>();
+  cards.forEach((card) => {
+    if (!card.outline_id) return;
+    const outlineCards = cardsByOutline.get(card.outline_id) ?? [];
+    outlineCards.push(card);
+    cardsByOutline.set(card.outline_id, outlineCards);
+  });
+  cardsByOutline.forEach((outlineCards, outlineId) => {
+    const dueCards = outlineCards.filter((card) => card.next_review >= dayStart && card.next_review < dayEnd).length;
+    const overdueCards = outlineCards.filter((card) => card.next_review < dayStart).length;
+    if (dueCards + overdueCards === 0) return;
     recommendations.push({
-      id: "review-due-flashcards",
-      kind: "review_queue",
-      title: "今日 FSRS 复习队列",
-      reason: overdueCards > 0 ? `${overdueCards} 张逾期卡片，${dueCards} 张今日到期` : `${dueCards} 张卡片今日到期`,
-      priority_score: 10000 + overdueCards * 20 + dueCards * 10,
+      id: `review-outline-${outlineId}`,
+      kind: "review_outline",
+      title: `复习大纲 ${outlineId}`,
+      reason: `${overdueCards} 张逾期，${dueCards} 张今日到期，来自 ${outlineCards.length} 张卡片`,
+      priority_score: 10000 + overdueCards * 25 + dueCards * 10 + Math.min(50, outlineCards.length),
       estimated_minutes: Math.min(45, Math.max(15, (dueCards + overdueCards) * 2)),
+      knowledge_ref_type: "outline",
+      knowledge_ref_id: outlineId,
     });
-  }
+  });
   const scheduledTaskIds = new Set(
     schedules
       .filter((schedule) => schedule.start_time < dayEnd && schedule.end_time > dayStart)

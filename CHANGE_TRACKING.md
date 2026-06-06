@@ -509,3 +509,43 @@ Realtime source checked: web time lookup for UTC+08:00.
 - `CODEMAP.md`: L1-46 -> L1-46, +8 -8
 - `CHANGELOG.md`: L1-247 -> L1-262, +15 -0
 - `CHANGE_TRACKING.md`: L1-495 -> L1-511, +16 -0
+
+## Transparent App Icon and Favicon
+Timestamp: 2026-06-06 11:57:24 CST (UTC+08:00)
+Realtime source checked: web time lookup for UTC+08:00.
+
+## Metrics Only
+
+- `CHANGELOG.md`: L1-262 -> L1-264, +2 -0
+- `CHANGE_TRACKING.md`: L1-511 -> L1-523, +12 -0
+- `index.html`: L1-14 -> L1-14, +2 -2
+- `icon.png`: binary regenerated from transparent source, line metrics not applicable, numstat `- -`
+- `icon-remove-bg.png`: new source asset, binary, line metrics not applicable
+- `public/icon.png`: new favicon asset, binary, line metrics not applicable
+- `src-tauri/icons/*`: 50 generated icon assets regenerated, line metrics not applicable, numstat `- -`
+
+## Whiteboard Collapse, Review Month Redesign, and Settings Scope
+Timestamp: 2026-06-06 13:23:22 CST (UTC+08:00)
+Realtime source checked: web time lookup for UTC+08:00.
+
+## Metrics Only
+
+- `CHANGELOG.md`: L1-262 -> L1-274, +12 -0
+- `CHANGE_TRACKING.md`: L1-525 -> L1-551, +26 -0
+- `CODEMAP.md`: L1-46 -> L1-48, +6 -4
+- `index.html`: L1-14 -> L1-14, +2 -2
+- `public/vite.svg`: L1-1 -> removed, +0 -1
+- `src/assets/react.svg`: L1-1 -> removed, +0 -1
+- `src/App.tsx`: L1-656 -> L1-659, +7 -4
+- `src/App.css`: L1-364 -> L1-369, +5 -0
+- `src/components/WhiteboardCanvas.tsx`: L1-583 -> L1-680, +107 -10
+- `src/components/WhiteboardCustomNodes.tsx`: L1-93 -> L1-123, +34 -4
+- `src/components/CalendarGrid.tsx`: L1-3514 -> L1-3521, +58 -51
+- `src/components/SettingsPanel.tsx`: L1-239 -> L1-245, +14 -8
+- `src/i18n/index.ts`: L1-162 -> L1-168, +6 -0
+- `src-tauri/src/database.rs`: L1-2626 -> L1-2636, +36 -26
+- `src/utils/tauriBridge.ts`: L1-912 -> L1-922, +22 -12
+- `icon.png`: binary regenerated, line metrics not applicable, numstat `- -`
+- `icon-remove-bg.png`: new source asset, binary, line metrics not applicable
+- `public/icon.png`: new favicon asset, binary, line metrics not applicable
+- `src-tauri/icons/*`: 50 generated icon assets regenerated, line metrics not applicable, numstat `- -`

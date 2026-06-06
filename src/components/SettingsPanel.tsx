@@ -54,7 +54,7 @@ export default function SettingsPanel({
         <section className="settings-section">
           <SectionTitle icon={<SlidersHorizontal size={16} />} title={t("settings.general")} />
           <div className="settings-list">
-            <SettingRow icon={<Languages size={16} />} label={t("settings.language")}>
+            <SettingRow icon={<Languages size={16} />} label={t("settings.language")} scope={t("settings.scope.partial")}>
               <SegmentedControl
                 options={[
                   { label: t("settings.zh"), value: "zh-CN" },
@@ -64,7 +64,7 @@ export default function SettingsPanel({
                 onChange={(value) => setLanguage(value as Locale)}
               />
             </SettingRow>
-            <SettingRow label={t("settings.defaultView")}>
+            <SettingRow label={t("settings.defaultView")} scope={t("settings.scope.global")}>
               <SegmentedControl
                 options={[
                   { label: t("settings.defaultView.calendar"), value: "calendar" },
@@ -75,11 +75,11 @@ export default function SettingsPanel({
                 onChange={(value) => setDefaultView(value as StartupView)}
               />
             </SettingRow>
-            <SettingRow icon={<Bell size={16} />} label={t("settings.scheduleReminders")}>
+            <SettingRow icon={<Bell size={16} />} label={t("settings.scheduleReminders")} scope={t("settings.scope.partial")}>
               <Toggle checked={scheduleReminders} onChange={setScheduleReminders} t={t} />
             </SettingRow>
-            <SettingRow label={t("settings.reviewReminders")}>
-              <Toggle checked={reviewReminders} onChange={setReviewReminders} t={t} />
+            <SettingRow label={t("settings.reviewReminders")} scope={t("settings.scope.pending")}>
+              <Toggle checked={reviewReminders} disabled onChange={setReviewReminders} t={t} />
             </SettingRow>
           </div>
         </section>
@@ -87,7 +87,7 @@ export default function SettingsPanel({
         <section className="settings-section">
           <SectionTitle icon={theme === "dark" ? <Moon size={16} /> : <Sun size={16} />} title={t("settings.appearance")} />
           <div className="settings-list">
-            <SettingRow label={t("settings.theme")}>
+            <SettingRow label={t("settings.theme")} scope={t("settings.scope.partial")}>
               <SegmentedControl
                 options={[
                   { label: t("settings.followSystem"), value: "system" },
@@ -98,7 +98,7 @@ export default function SettingsPanel({
                 onChange={(value) => setTheme(value as ThemeMode)}
               />
             </SettingRow>
-            <SettingRow label={t("settings.compactMode")}>
+            <SettingRow label={t("settings.compactMode")} scope={t("settings.scope.partial")}>
               <Toggle checked={compactMode} onChange={setCompactMode} t={t} />
             </SettingRow>
           </div>
@@ -138,7 +138,7 @@ export default function SettingsPanel({
         <section className="settings-section">
           <SectionTitle icon={<Wrench size={16} />} title={t("settings.diagnostics")} />
           <div className="settings-list">
-            <SettingRow label={t("settings.performanceDiagnostics")}>
+            <SettingRow label={t("settings.performanceDiagnostics")} scope={t("settings.scope.global")}>
               <Toggle checked={performanceDiagnostics} onChange={setPerformanceDiagnostics} t={t} />
             </SettingRow>
             <MetricRow label={t("settings.databaseIntegrity")} value={dataStatus?.integrity_ok ? t("db.integrity.ok") : t("db.loading")} />
@@ -163,10 +163,12 @@ function SectionTitle({ icon, title }: { icon: ReactNode; title: string }) {
 function SettingRow({
   icon,
   label,
+  scope,
   children,
 }: {
   icon?: ReactNode;
   label: string;
+  scope?: string;
   children: ReactNode;
 }) {
   return (
@@ -174,6 +176,7 @@ function SettingRow({
       <div className="flex min-w-0 items-center gap-2">
         {icon ? <span className="text-[var(--chronos-muted)]">{icon}</span> : null}
         <span className="truncate font-bold">{label}</span>
+        {scope ? <span className="rounded bg-[var(--chronos-accent-soft)] px-1.5 py-0.5 text-[10px] font-black text-[var(--chronos-accent)]">{scope}</span> : null}
       </div>
       {children}
     </div>
@@ -218,10 +221,12 @@ function SegmentedControl({
 
 function Toggle({
   checked,
+  disabled = false,
   onChange,
   t,
 }: {
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
   t: (key: string) => string;
 }) {
@@ -229,6 +234,7 @@ function Toggle({
     <button
       aria-pressed={checked}
       className={`settings-toggle ${checked ? "settings-toggle-on" : ""}`}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
       type="button"
     >

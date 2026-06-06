@@ -22,9 +22,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - ZH: 新增幂等日程规则物化能力，使启用的每日和每周规则可按请求日期范围生成可见日程。
 - EN: Added a daily-rule promotion action for recommended review queues, tasks, and subtasks.
 - ZH: 新增推荐项提升为每日规则的操作，支持复习队列、任务和子任务。
+- EN: Added collapsible learning-plan whiteboard branches with subtree drag behavior.
+- ZH: 新增学习计划白板分支收起/展开能力，并支持拖动父节点时带动子树。
 
 ### Changed
 
+- EN: Replaced generated application icon assets with transparent-background assets derived from `icon-remove-bg.png`.
+- ZH: 使用 `icon-remove-bg.png` 重新生成并替换透明背景应用图标资产。
+- EN: Replaced the app header brand icon, frontend favicon, and stale Vite/React template icons with the transparent ChronosLearn icon source.
+- ZH: 将应用头部品牌图标、前端 favicon 和旧 Vite/React 模板图标统一替换为透明背景 ChronosLearn 图标源。
+- EN: Changed month view from future review pressure planning to retrospective month review metrics.
+- ZH: 将月视图从未来复习压力编排改为面向复盘的月度记录指标。
+- EN: Changed daily review recommendations from flashcard-level queues to outline-level review blocks.
+- ZH: 将每日复习推荐从闪卡级队列改为按大纲聚合的复习块。
+- EN: Marked Settings options with global, partial, or pending effect scope so unsupported options no longer look fully wired.
+- ZH: 为设置项标注全局生效、部分生效或待接入范围，避免未完全接入的选项看起来已全局可用。
 - EN: Changed schedule range queries to use time overlap so cross-day schedules are included in the visible range.
 - ZH: 将日程范围查询改为时间段重叠匹配，使跨天日程能进入当前可见范围。
 - EN: Changed task completion behavior so parent tasks become completed after all direct subtasks are completed, while scheduled subtasks are hidden from the draggable task pool.

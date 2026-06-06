@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { Handle, Position } from "@xyflow/react";
-import { StickyNote, CalendarClock } from "lucide-react";
+import { CalendarClock, ChevronDown, ChevronRight, StickyNote } from "lucide-react";
 
 interface WhiteboardNodeData {
   label: string;
@@ -13,9 +13,13 @@ interface WhiteboardNodeData {
   progress?: number;
   completedSubtasks?: number;
   totalSubtasks?: number;
+  canCollapse?: boolean;
+  collapsed?: boolean;
+  childCount?: number;
+  onToggleCollapse?: (nodeId: string) => void;
 }
 
-export const CustomNoteNode = memo(function CustomNoteNode({ data }: { data: WhiteboardNodeData }) {
+export const CustomNoteNode = memo(function CustomNoteNode({ id, data }: { id: string; data: WhiteboardNodeData }) {
   return (
     <div className="whiteboard-node-card w-[220px] rounded-lg border border-[#d9d2c3] bg-[#fffdf9] p-3 text-[#23352d] shadow-sm transition-colors hover:border-[#2f6f73]/40">
       <div className="flex items-center gap-2 mb-2 border-b border-[#eee8dc] pb-2">
@@ -25,6 +29,19 @@ export const CustomNoteNode = memo(function CustomNoteNode({ data }: { data: Whi
         <div className="text-xs font-bold uppercase tracking-wider text-[#647067]">
           {data.nodeKind === "outline" ? "大纲节点" : "笔记源"}
         </div>
+        {data.canCollapse ? (
+          <button
+            className="nodrag ml-auto grid size-6 place-items-center rounded border border-[#e5ded1] text-[#647067] transition hover:bg-[#f3f8f6] hover:text-[#2f6f73]"
+            onClick={(event) => {
+              event.stopPropagation();
+              data.onToggleCollapse?.(id);
+            }}
+            title={data.collapsed ? "展开分支" : "收起分支"}
+            type="button"
+          >
+            {data.collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+          </button>
+        ) : null}
       </div>
       <div className="text-[13px] font-semibold leading-snug line-clamp-3">
         {data.label.replace("📝 [Note] ", "")}
@@ -34,7 +51,7 @@ export const CustomNoteNode = memo(function CustomNoteNode({ data }: { data: Whi
       ) : null}
       <div className="mt-2 grid grid-cols-2 gap-1 text-[10px] font-black text-[#647067]">
         <span className="rounded bg-[#f8f5ee] px-1.5 py-1">卡片 {data.cardCount ?? 0}</span>
-        <span className="rounded bg-[#f8f5ee] px-1.5 py-1">待复习 {data.dueCount ?? 0}</span>
+        <span className="rounded bg-[#f8f5ee] px-1.5 py-1">{data.collapsed ? `分支 ${data.childCount ?? 0}` : `待复习 ${data.dueCount ?? 0}`}</span>
       </div>
       <Handle type="source" position={Position.Right} className="!w-2 !h-2 !bg-[#8a938c] !border-2 !border-white" />
       <Handle type="target" position={Position.Left} className="!w-2 !h-2 !bg-[#8a938c] !border-2 !border-white" />
@@ -42,7 +59,7 @@ export const CustomNoteNode = memo(function CustomNoteNode({ data }: { data: Whi
   );
 });
 
-export const CustomScheduleNode = memo(function CustomScheduleNode({ data }: { data: WhiteboardNodeData }) {
+export const CustomScheduleNode = memo(function CustomScheduleNode({ id, data }: { id: string; data: WhiteboardNodeData }) {
   const isSrs = data.scheduleType === "srs_review";
   const isTask = data.nodeKind === "task";
   const title = data.label;
@@ -68,6 +85,19 @@ export const CustomScheduleNode = memo(function CustomScheduleNode({ data }: { d
         <div className={`text-xs font-bold uppercase tracking-wider ${isTask ? "text-[#647067]" : isSrs ? "text-[#bc5f4d]" : "text-[#2f6f73]"}`}>
           {isTask ? "任务节点" : isSrs ? "SRS 复习时间块" : "普通时间块"}
         </div>
+        {data.canCollapse ? (
+          <button
+            className="nodrag ml-auto grid size-6 place-items-center rounded border border-black/10 text-[#647067] transition hover:bg-white/70 hover:text-[#2f6f73]"
+            onClick={(event) => {
+              event.stopPropagation();
+              data.onToggleCollapse?.(id);
+            }}
+            title={data.collapsed ? "展开分支" : "收起分支"}
+            type="button"
+          >
+            {data.collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+          </button>
+        ) : null}
       </div>
       <div className="text-[13px] font-semibold leading-snug line-clamp-3">
         {title}

@@ -2048,13 +2048,14 @@ fn query_month_planning_summary(
             |row| row.get(0),
         )?;
         let due_cards: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM flashcards WHERE next_review >= ?1 AND next_review < ?2",
+            "SELECT COUNT(*) FROM flashcards WHERE last_review >= ?1 AND last_review < ?2",
             params![day_start, day_end],
             |row| row.get(0),
         )?;
+        let today_start = today_range().0;
         let overdue_cards: i64 = conn.query_row(
             "SELECT COUNT(*) FROM flashcards WHERE next_review < ?1",
-            params![day_start],
+            params![if day_start <= today_start { day_start } else { 0 }],
             |row| row.get(0),
         )?;
         let pending_tasks: i64 = conn.query_row(
@@ -2108,35 +2109,44 @@ fn query_daily_recommendations(
     limit: i64,
 ) -> rusqlite::Result<Vec<DailyRecommendation>> {
     let mut recommendations = Vec::new();
-    let overdue_cards: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM flashcards WHERE next_review < ?1",
-        params![day_start],
-        |row| row.get(0),
+    let mut outline_statement = conn.prepare(
+        "SELECT o.id, o.item_id, o.title,
+                SUM(CASE WHEN f.next_review < ?1 THEN 1 ELSE 0 END) AS overdue_cards,
+                SUM(CASE WHEN f.next_review >= ?1 AND f.next_review < ?2 THEN 1 ELSE 0 END) AS due_cards,
+                COUNT(f.id) AS total_cards
+         FROM notebook_outline_nodes o
+         JOIN flashcards f ON f.outline_id = o.id
+         GROUP BY o.id, o.item_id, o.title
+         HAVING overdue_cards + due_cards > 0
+         ORDER BY overdue_cards DESC, due_cards DESC, total_cards DESC",
     )?;
-    let due_cards: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM flashcards WHERE next_review >= ?1 AND next_review < ?2",
-        params![day_start, day_end],
-        |row| row.get(0),
-    )?;
-    if overdue_cards + due_cards > 0 {
-        let priority_score = 10_000 + overdue_cards * 20 + due_cards * 10;
-        let estimated_minutes = ((overdue_cards + due_cards) * 2).clamp(15, 45);
-        let reason = if overdue_cards > 0 {
-            format!("{overdue_cards} 张逾期卡片，{due_cards} 张今日到期")
-        } else {
-            format!("{due_cards} 张卡片今日到期")
-        };
+    let outline_rows = outline_statement.query_map(params![day_start, day_end], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, Option<i64>>(3)?.unwrap_or(0),
+            row.get::<_, Option<i64>>(4)?.unwrap_or(0),
+            row.get::<_, i64>(5)?,
+        ))
+    })?;
+
+    for row in outline_rows {
+        let (outline_id, item_id, title, overdue_cards, due_cards, total_cards) = row?;
+        let priority_score = 10_000 + overdue_cards * 25 + due_cards * 10 + total_cards.min(50);
+        let review_cards = overdue_cards + due_cards;
+        let estimated_minutes = (review_cards * 2).clamp(15, 45);
         recommendations.push(DailyRecommendation {
-            id: "review-due-flashcards".to_string(),
-            kind: "review_queue".to_string(),
-            title: "今日 FSRS 复习队列".to_string(),
-            reason,
+            id: format!("review-outline-{outline_id}"),
+            kind: "review_outline".to_string(),
+            title,
+            reason: format!("{overdue_cards} 张逾期，{due_cards} 张今日到期，来自 {total_cards} 张卡片"),
             priority_score,
             estimated_minutes,
             task_id: None,
-            item_id: None,
-            knowledge_ref_type: None,
-            knowledge_ref_id: None,
+            item_id: Some(item_id),
+            knowledge_ref_type: Some("outline".to_string()),
+            knowledge_ref_id: Some(outline_id),
         });
     }
 

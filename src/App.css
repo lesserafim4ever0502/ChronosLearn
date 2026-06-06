@@ -258,6 +258,11 @@ button {
   background: var(--chronos-accent);
 }
 
+.settings-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
 .review-workspace,
 .whiteboard-workspace {
   contain: layout paint;

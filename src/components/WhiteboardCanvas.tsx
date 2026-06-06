@@ -35,6 +35,7 @@ const nodeKindLabels: Record<WhiteboardNodeKind, string> = {
 export default function WhiteboardCanvas() {
   const shouldPersistEdgesRef = useRef(false);
   const selectedNodeIdRef = useRef<string | null>(null);
+  const dragStartRef = useRef<{ id: string; x: number; y: number; nodes: Node[] } | null>(null);
   const [rawData, setRawData] = useState<WhiteboardData | null>(null);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -43,6 +44,7 @@ export default function WhiteboardCanvas() {
   const [drilldownCards, setDrilldownCards] = useState<Flashcard[]>([]);
   const [isLoadingCards, setIsLoadingCards] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [collapsedNodeIds, setCollapsedNodeIds] = useState<Set<string>>(() => new Set());
   const [visibleKinds, setVisibleKinds] = useState<Record<WhiteboardNodeKind, boolean>>({
     item: true,
     outline: true,
@@ -51,12 +53,60 @@ export default function WhiteboardCanvas() {
   });
   const { saveNodePositions, getFlashcardsByItem, saveWhiteboardEdges, setWhiteboardSelection } = useChronosStore();
 
+  const childIdsByNode = useMemo(() => {
+    const grouped = new Map<string, Set<string>>();
+    edges.forEach((edge) => {
+      if (edge.data?.persisted === true) return;
+      const children = grouped.get(edge.source) ?? new Set<string>();
+      children.add(edge.target);
+      grouped.set(edge.source, children);
+    });
+    return grouped;
+  }, [edges]);
+
+  const hiddenByCollapse = useMemo(() => {
+    const hidden = new Set<string>();
+    collapsedNodeIds.forEach((nodeId) => {
+      collectDescendantIds(nodeId, childIdsByNode, hidden);
+    });
+    return hidden;
+  }, [childIdsByNode, collapsedNodeIds]);
+
+  const toggleNodeCollapse = useCallback((nodeId: string) => {
+    setCollapsedNodeIds((current) => {
+      const next = new Set(current);
+      if (next.has(nodeId)) {
+        next.delete(nodeId);
+      } else {
+        next.add(nodeId);
+      }
+      return next;
+    });
+  }, []);
+
+  const nodesWithCollapseState = useMemo<Node[]>(() => (
+    nodes.map((node) => {
+      const childCount = childIdsByNode.get(node.id)?.size ?? 0;
+      return {
+        ...node,
+        data: {
+          ...node.data,
+          canCollapse: childCount > 0,
+          childCount,
+          collapsed: collapsedNodeIds.has(node.id),
+          onToggleCollapse: toggleNodeCollapse,
+        },
+      };
+    })
+  ), [childIdsByNode, collapsedNodeIds, nodes, toggleNodeCollapse]);
+
   const visibleNodes = useMemo(() => (
-    nodes.filter((node) => {
+    nodesWithCollapseState.filter((node) => {
+      if (hiddenByCollapse.has(node.id)) return false;
       const kind = node.data?.nodeKind as WhiteboardNodeKind | undefined;
       return !kind || visibleKinds[kind] !== false;
     })
-  ), [nodes, visibleKinds]);
+  ), [hiddenByCollapse, nodesWithCollapseState, visibleKinds]);
 
   const visibleNodeIds = useMemo(() => new Set(visibleNodes.map((node) => node.id)), [visibleNodes]);
 
@@ -130,16 +180,48 @@ export default function WhiteboardCanvas() {
     void loadWhiteboardData();
   }, [loadWhiteboardData]);
 
-  const handleNodeDragStop = useCallback(() => {
-    const positions = nodes
-      .filter((node) => node.id !== "empty-whiteboard")
-      .map((node) => ({
-        id: node.id,
-        x: node.position.x,
-        y: node.position.y,
+  const handleNodeDragStart = useCallback((_event: MouseEvent, node: Node) => {
+    dragStartRef.current = {
+      id: node.id,
+      x: node.position.x,
+      y: node.position.y,
+      nodes,
+    };
+  }, [nodes]);
+
+  const handleNodeDragStop = useCallback((_event: MouseEvent, node: Node) => {
+    const dragStart = dragStartRef.current;
+    dragStartRef.current = null;
+    const descendants = new Set<string>();
+    collectDescendantIds(node.id, childIdsByNode, descendants);
+    const deltaX = dragStart && dragStart.id === node.id ? node.position.x - dragStart.x : 0;
+    const deltaY = dragStart && dragStart.id === node.id ? node.position.y - dragStart.y : 0;
+    const baseNodes = dragStart?.nodes ?? nodes;
+    const nextNodes = baseNodes.map((candidate) => {
+      if (candidate.id === node.id) {
+        return { ...candidate, position: node.position };
+      }
+      if (!descendants.has(candidate.id) || (deltaX === 0 && deltaY === 0)) {
+        return candidate;
+      }
+      return {
+        ...candidate,
+        position: {
+          x: candidate.position.x + deltaX,
+          y: candidate.position.y + deltaY,
+        },
+      };
+    });
+    setNodes(nextNodes);
+    const positions = nextNodes
+      .filter((candidate) => candidate.id !== "empty-whiteboard")
+      .map((candidate) => ({
+        id: candidate.id,
+        x: candidate.position.x,
+        y: candidate.position.y,
       }));
     void saveNodePositions(positions);
-  }, [nodes, saveNodePositions]);
+  }, [childIdsByNode, nodes, saveNodePositions, setNodes]);
 
   const onConnect = useCallback((connection: Connection) => {
     shouldPersistEdgesRef.current = true;
@@ -248,6 +330,7 @@ export default function WhiteboardCanvas() {
           onEdgesChange={handleEdgesChange}
           onNodeClick={handleNodeClick}
           onNodeDoubleClick={handleNodeDoubleClick}
+          onNodeDragStart={handleNodeDragStart}
           onNodeDragStop={handleNodeDragStop}
           onNodesChange={onNodesChange}
           onlyRenderVisibleElements
@@ -569,6 +652,20 @@ function LegendLine({ color, label }: { color: string; label: string }) {
       <span>{label}</span>
     </div>
   );
+}
+
+function collectDescendantIds(
+  nodeId: string,
+  childIdsByNode: Map<string, Set<string>>,
+  output: Set<string>,
+) {
+  const children = childIdsByNode.get(nodeId);
+  if (!children) return;
+  children.forEach((childId) => {
+    if (output.has(childId)) return;
+    output.add(childId);
+    collectDescendantIds(childId, childIdsByNode, output);
+  });
 }
 
 function formatScheduleTime(schedule: WhiteboardSchedule) {

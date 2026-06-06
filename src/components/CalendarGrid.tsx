@@ -580,12 +580,12 @@ export default function CalendarGrid({
   const scheduleRecommendation = async (recommendation: DailyRecommendation) => {
     const start = dateAtMinutes(
       startOfDay(now),
-      recommendation.kind === "review_queue" ? 20 * 60 : 9 * 60,
+      recommendation.kind.startsWith("review_") ? 20 * 60 : 9 * 60,
     );
     const end = new Date(start.getTime() + recommendation.estimated_minutes * 60_000);
     await saveSchedule({
       title: recommendation.title,
-      type: recommendation.kind === "review_queue" ? "srs_review" : "normal",
+      type: recommendation.kind.startsWith("review_") ? "srs_review" : "normal",
       start_time: start.getTime(),
       end_time: end.getTime(),
       item_id: recommendation.item_id ?? null,
@@ -596,20 +596,20 @@ export default function CalendarGrid({
   };
 
   const createDailyRuleFromRecommendation = async (recommendation: DailyRecommendation) => {
-    const startMinutes = recommendation.kind === "review_queue" ? 20 * 60 : 9 * 60;
+    const startMinutes = recommendation.kind.startsWith("review_") ? 20 * 60 : 9 * 60;
     await saveScheduleRule({
       title: recommendation.title,
       task_id: recommendation.task_id ?? null,
       item_id: recommendation.item_id ?? null,
       knowledge_ref_type: recommendation.knowledge_ref_type ?? null,
       knowledge_ref_id: recommendation.knowledge_ref_id ?? null,
-      frequency: recommendation.kind === "review_queue" ? "flexible_daily" : "daily",
+      frequency: recommendation.kind.startsWith("review_") ? "flexible_daily" : "daily",
       weekdays: null,
       start_date: startOfDay(now).getTime(),
       end_date: null,
       start_minutes: startMinutes,
       duration_minutes: recommendation.estimated_minutes,
-      type: recommendation.kind === "review_queue" ? "srs_review" : "normal",
+      type: recommendation.kind.startsWith("review_") ? "srs_review" : "normal",
       is_enabled: true,
     });
     await loadSchedulesBetween(visibleStartTime, visibleEndTime);
@@ -3261,25 +3261,44 @@ function MonthPlanningView({
     [monthPlanning],
   );
   const currentMonth = today.getMonth();
+  const monthSummaries = useMemo(
+    () => visibleDates
+      .filter((date) => date.getMonth() === currentMonth)
+      .map((date) => summaryByDay.get(startOfDay(date).getTime()))
+      .filter((summary): summary is MonthPlanningSummary => !!summary),
+    [currentMonth, summaryByDay, visibleDates],
+  );
+  const totalFocusMinutes = monthSummaries.reduce((sum, summary) => sum + Math.round(summary.completed_focus_seconds / 60), 0);
+  const totalScheduledMinutes = monthSummaries.reduce((sum, summary) => sum + summary.scheduled_minutes, 0);
+  const totalReviewedCards = monthSummaries.reduce((sum, summary) => sum + summary.due_cards, 0);
+  const totalCompletedTasks = monthSummaries.reduce((sum, summary) => sum + summary.completed_tasks, 0);
+  const maxFocusMinutes = Math.max(1, ...monthSummaries.map((summary) => Math.round(summary.completed_focus_seconds / 60)));
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-[#d9d2c3] bg-[#fffdf9] p-4 shadow-sm">
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
-          <div className="mb-3 flex items-end justify-between gap-3">
+          <div className="mb-4 flex items-end justify-between gap-3">
             <div>
               <h2 className="text-base font-black text-[#23352d]">
-                {today.toLocaleDateString("zh-CN", { year: "numeric", month: "long" })} 月规划
+                {today.toLocaleDateString("zh-CN", { year: "numeric", month: "long" })} 复盘
               </h2>
               <p className="mt-1 text-xs font-semibold text-[#647067]">
-                按天汇总日程负载、复习压力和任务完成情况。
+                查看已经发生的学习投入、复习完成和任务收尾，不在这里编排未来卡片。
               </p>
             </div>
             <div className="hidden items-center gap-2 text-[11px] font-bold text-[#647067] sm:flex">
-              <span className="h-2 w-2 rounded-full bg-[#2f6f73]" /> 日程
+              <span className="h-2 w-2 rounded-full bg-[#2f6f73]" /> 专注
               <span className="h-2 w-2 rounded-full bg-[#bc5f4d]" /> 复习
-              <span className="h-2 w-2 rounded-full bg-[#d97706]" /> 完成
+              <span className="h-2 w-2 rounded-full bg-[#d97706]" /> 任务
             </div>
+          </div>
+
+          <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4">
+            <MonthSummaryStat label="已专注" value={`${totalFocusMinutes}m`} />
+            <MonthSummaryStat label="计划负载" value={`${totalScheduledMinutes}m`} />
+            <MonthSummaryStat label="复习卡片" value={`${totalReviewedCards}`} />
+            <MonthSummaryStat label="完成任务" value={`${totalCompletedTasks}`} />
           </div>
 
           <div className="grid grid-cols-7 rounded-t-md border border-b-0 border-[#d9d2c3] bg-[#f8f5ee]">
@@ -3295,12 +3314,13 @@ function MonthPlanningView({
               const summary = summaryByDay.get(dayKey);
               const isToday = dayKey === today.getTime();
               const isOutsideMonth = date.getMonth() !== currentMonth;
-              const scheduledHours = summary ? summary.scheduled_minutes / 60 : 0;
-              const reviewPressure = (summary?.due_cards ?? 0) + (summary?.overdue_cards ?? 0);
-              const loadLevel = Math.min(1, scheduledHours / 6);
+              const focusMinutes = Math.round((summary?.completed_focus_seconds ?? 0) / 60);
+              const reviewedCards = summary?.due_cards ?? 0;
+              const completedTasks = summary?.completed_tasks ?? 0;
+              const intensity = Math.min(1, focusMinutes / maxFocusMinutes);
               return (
                 <div
-                  className={`min-h-[116px] border-r border-b border-[#eee8dc] p-2 last:border-r-0 ${
+                  className={`min-h-[104px] border-r border-b border-[#eee8dc] p-2 last:border-r-0 ${
                     isOutsideMonth ? "bg-[#fbfaf7] text-[#8a938c]" : "bg-[#fffdf9] text-[#23352d]"
                   } ${isToday ? "ring-2 ring-inset ring-[#23352d]" : ""}`}
                   key={date.toISOString()}
@@ -3311,25 +3331,21 @@ function MonthPlanningView({
                       <span className="rounded bg-[#23352d] px-1.5 py-0.5 text-[9px] font-black text-white">今天</span>
                     ) : null}
                   </div>
-                  <div className="mt-3 space-y-2">
-                    <MonthMetric
-                      color="#2f6f73"
-                      label="安排"
-                      value={`${summary?.scheduled_minutes ?? 0}m`}
-                      width={loadLevel}
-                    />
-                    <MonthMetric
-                      color="#bc5f4d"
-                      label="复习"
-                      value={`${reviewPressure}`}
-                      width={Math.min(1, reviewPressure / 30)}
-                    />
-                    <MonthMetric
-                      color="#d97706"
-                      label="完成"
-                      value={`${Math.round((summary?.completed_focus_seconds ?? 0) / 60)}m`}
-                      width={Math.min(1, (summary?.completed_focus_seconds ?? 0) / (3 * 60 * 60))}
-                    />
+                  <div className="mt-3">
+                    <div className="h-2 rounded-full bg-[#edf2ef]" title={`专注 ${focusMinutes} 分钟`}>
+                      <div
+                        className="h-full rounded-full bg-[#2f6f73]"
+                        style={{ width: intensity <= 0 ? "0%" : `${Math.max(8, intensity * 100)}%` }}
+                      />
+                    </div>
+                    <div className="mt-3 grid grid-cols-3 gap-1 text-[10px] font-black">
+                      <span className="rounded bg-[#edf6f3] px-1.5 py-1 text-[#2f6f73]">{focusMinutes}m</span>
+                      <span className="rounded bg-[#fdf0ed] px-1.5 py-1 text-[#bc5f4d]">{reviewedCards} 卡</span>
+                      <span className="rounded bg-[#fff4df] px-1.5 py-1 text-[#b45309]">{completedTasks} 项</span>
+                    </div>
+                    {summary?.overdue_cards ? (
+                      <div className="mt-2 truncate text-[10px] font-bold text-[#8a938c]">仍有逾期 {summary.overdue_cards}</div>
+                    ) : null}
                   </div>
                 </div>
               );
@@ -3348,26 +3364,17 @@ function MonthPlanningView({
   );
 }
 
-function MonthMetric({
-  color,
+function MonthSummaryStat({
   label,
   value,
-  width,
 }: {
-  color: string;
   label: string;
   value: string;
-  width: number;
 }) {
   return (
-    <div>
-      <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-bold">
-        <span className="text-[#647067]">{label}</span>
-        <span className="tabular-nums text-[#435047]">{value}</span>
-      </div>
-      <div className="h-1.5 rounded-full bg-[#eee8dc]">
-        <div className="h-full rounded-full" style={{ backgroundColor: color, width: width <= 0 ? "0%" : `${Math.max(6, width * 100)}%` }} />
-      </div>
+    <div className="rounded-md border border-[#e5ded1] bg-[#fbfaf7] px-3 py-2">
+      <div className="text-[10px] font-black text-[#8a938c]">{label}</div>
+      <div className="mt-1 text-lg font-black tabular-nums text-[#23352d]">{value}</div>
     </div>
   );
 }
@@ -3387,8 +3394,8 @@ function DailyRecommendationPanel({
     <aside className="min-w-0 rounded-md border border-[#d9d2c3] bg-[#fbfaf7] p-3">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-black text-[#23352d]">今日推荐</h3>
-          <p className="mt-1 text-[11px] font-semibold text-[#647067]">按复习压力和未安排任务排序 · {ruleCount} 条规则</p>
+          <h3 className="text-sm font-black text-[#23352d]">今日复习大纲</h3>
+          <p className="mt-1 text-[11px] font-semibold text-[#647067]">按大纲聚合到期卡片 · {ruleCount} 条规则</p>
         </div>
         <Sparkles size={18} className="text-[#d97706]" />
       </div>
@@ -3417,7 +3424,7 @@ function DailyRecommendationPanel({
                 type="button"
               >
                 <CalendarDays size={13} />
-                安排到今天
+                安排复习块
               </button>
               <button
                 className="mt-2 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-[#2f6f73]/35 bg-[#edf6f3] text-[11px] font-black text-[#2f6f73] transition hover:bg-[#dcefeb]"
@@ -3425,7 +3432,7 @@ function DailyRecommendationPanel({
                 type="button"
               >
                 <Clock size={13} />
-                设为每日规则
+                设为每日复习
               </button>
             </div>
           ))

@@ -24,6 +24,8 @@
 
 - `src/App.tsx`: Main workspace layout, navigation, lazy workspace loading, status bar, data protection panel actions, and focus overlay orchestration.
 - `src/App.tsx`: 主工作台布局、导航、工作区懒加载、状态栏、数据保护面板操作和专注浮层编排。
+- `index.html` and `public/icon.png`: Frontend title and favicon entrypoint for the browser/WebView shell.
+- `index.html` 与 `public/icon.png`: 浏览器/WebView 壳使用的前端标题与 favicon 入口。
 - `src/components/SettingsPanel.tsx`: Settings workspace for language, theme, reminders, data protection, integrations, and diagnostics.
 - `src/components/SettingsPanel.tsx`: 设置工作区，覆盖语言、主题、提醒、数据保护、集成与诊断选项。
 - `src/i18n/index.ts`: Lightweight Chinese/English dictionary and translation helper for app shell and settings UI.
@@ -32,12 +34,12 @@
 - `src/store/useSettingsStore.ts`: 持久化 Zustand 设置状态，管理语言、主题、启动视图、提醒、密度和诊断开关。
 - `src/components/icons.tsx`: Custom minimalist line SVG icon collection (TaskIcon, PomodoroIcon, SrsIcon).
 - `src/components/icons.tsx`: 纯手工绘制的 React 极简线条 SVG 图标库。
-- `src/components/CalendarGrid.tsx`: Day/week time block grid, month planning view, daily recommendation panel, daily-rule promotion controls, task pool filtering, and uncontrolled pointer drag behavior.
-- `src/components/CalendarGrid.tsx`: 日/周时间块网格、月规划视图、每日推荐面板、每日规则提升控件、任务池过滤与非受控 pointer 拖拽行为。
+- `src/components/CalendarGrid.tsx`: Day/week time block grid, retrospective month review view, outline-level daily review recommendations, daily-rule promotion controls, task pool filtering, and uncontrolled pointer drag behavior.
+- `src/components/CalendarGrid.tsx`: 日/周时间块网格、复盘型月视图、大纲级每日复习推荐、每日规则提升控件、任务池过滤与非受控 pointer 拖拽行为。
 - `src/components/FocusTimer.tsx`: Pomodoro focus overlay and HTML audio cleanup.
 - `src/components/FocusTimer.tsx`: 番茄钟专注浮层与 HTML audio 清理。
-- `src/components/WhiteboardCanvas.tsx`: Lazy-loaded ReactFlow learning-plan graph with automatic note/schedule nodes, persisted custom edges, side inspector, and flashcard drilldown.
-- `src/components/WhiteboardCanvas.tsx`: 懒加载的 ReactFlow 学习计划图，支持自动笔记/日程节点、持久化自定义边、右侧详情栏和闪卡下钻。
+- `src/components/WhiteboardCanvas.tsx`: Lazy-loaded ReactFlow learning-plan graph with collapsible branches, subtree dragging, automatic note/schedule nodes, persisted custom edges, side inspector, and flashcard drilldown.
+- `src/components/WhiteboardCanvas.tsx`: 懒加载的 ReactFlow 学习计划图，支持分支收起/展开、子树跟随拖动、自动笔记/日程节点、持久化自定义边、右侧详情栏和闪卡下钻。
 - `src/components/CardReviewSession.tsx`: Three-column FSRS review workspace with queue filtering, active recall canvas, note context, rating stats, and sync status.
 - `src/components/CardReviewSession.tsx`: 三栏 FSRS 复习工作台，包含队列筛选、主动回忆卡片区、笔记上下文、评分统计和同步状态。
 - `src/store/useChronosStore.ts`: Zustand state for schedules, schedule rules, planning summaries, daily recommendations, full/due flashcards, sync summaries, review selection, whiteboard selection, and persistence actions.

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { Brain, CalendarDays, Copy, Database, Download, Focus, Network, Minus, RotateCcw, Settings, Square, X } from "lucide-react";
+import { CalendarDays, Copy, Database, Download, Focus, Network, Minus, RotateCcw, Settings, Square, X } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
@@ -235,9 +235,12 @@ function App() {
       >
         {/* 左侧：品牌 Logo 及定位说明 */}
         <div data-tauri-drag-region className="flex items-center gap-3">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-[var(--chronos-strong)] text-white shadow-md shadow-[#23352d]/10 pointer-events-none">
-            <Brain size={18} />
-          </div>
+          <img
+            alt="ChronosLearn"
+            className="size-9 rounded-lg object-contain shadow-md shadow-[#23352d]/10 pointer-events-none"
+            data-tauri-drag-region
+            src="/icon.png"
+          />
           <div data-tauri-drag-region>
             <div data-tauri-drag-region className="text-sm font-black tracking-tight text-[var(--chronos-strong)] flex items-center gap-1.5 leading-none">
               ChronosLearn
