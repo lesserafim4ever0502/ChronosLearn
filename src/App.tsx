@@ -4,6 +4,7 @@ import { CalendarDays, Copy, Database, Download, Focus, Network, Minus, RotateCc
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
+import appIcon from "./assets/icon.png";
 import CalendarGrid from "./components/CalendarGrid";
 import { TaskIcon, PomodoroIcon } from "./components/icons";
 import FocusTimer from "./components/FocusTimer";
@@ -19,17 +20,21 @@ import {
   type Schedule,
 } from "./utils/tauriBridge";
 
-type ViewMode = "calendar" | "whiteboard" | "review" | "settings";
 const reminderStorageKey = "chronoslearn.notifiedSchedules";
 const CardReviewSession = lazy(() => import("./components/CardReviewSession"));
 const WhiteboardCanvas = lazy(() => import("./components/WhiteboardCanvas"));
 
 function App() {
-  const { language, theme, defaultView, scheduleReminders, compactMode, performanceDiagnostics } = useSettingsStore();
+  const { language, theme, defaultView, currentViewMode: mode, setCurrentViewMode: setMode, scheduleReminders, compactMode, performanceDiagnostics } = useSettingsStore();
   const t = (key: string) => translate(language, key);
   const [resolvedTheme, setResolvedTheme] = useState(() => resolveThemeMode(theme));
-  const [mode, setMode] = useState<ViewMode>(defaultView);
   const [focusScheduleId, setFocusScheduleId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (defaultView) {
+      setMode(defaultView as any);
+    }
+  }, [defaultView, setMode]);
   const [initError, setInitError] = useState<string | null>(null);
   const [isWindowMaximized, setIsWindowMaximized] = useState(false);
   const [dataStatus, setDataStatus] = useState<DataProtectionStatus | null>(null);
@@ -239,7 +244,7 @@ function App() {
             alt="ChronosLearn"
             className="size-9 rounded-lg object-contain shadow-md shadow-[#23352d]/10 pointer-events-none"
             data-tauri-drag-region
-            src="/icon.png"
+            src={appIcon}
           />
           <div data-tauri-drag-region>
             <div data-tauri-drag-region className="text-sm font-black tracking-tight text-[var(--chronos-strong)] flex items-center gap-1.5 leading-none">
@@ -256,7 +261,7 @@ function App() {
         <div className="app-tabs absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex rounded-md border p-0.5 shadow-inner">
           <button
             className={`inline-flex items-center gap-1.5 rounded px-4 py-1 text-xs font-bold transition-all duration-200 ${
-              mode === "calendar" ? "bg-[var(--chronos-strong)] text-white shadow-sm" : "text-[var(--chronos-text-soft)] hover:bg-[var(--chronos-hover)]"
+              mode === "calendar" ? "bg-[var(--chronos-strong)] text-[var(--chronos-surface)] shadow-sm" : "text-[var(--chronos-text-soft)] hover:bg-[var(--chronos-hover)]"
             }`}
             onClick={() => setMode("calendar")}
             type="button"
@@ -266,7 +271,7 @@ function App() {
           </button>
           <button
             className={`inline-flex items-center gap-1.5 rounded px-4 py-1 text-xs font-bold transition-all duration-200 ${
-              mode === "review" ? "bg-[var(--chronos-strong)] text-white shadow-sm" : "text-[var(--chronos-text-soft)] hover:bg-[var(--chronos-hover)]"
+              mode === "review" ? "bg-[var(--chronos-strong)] text-[var(--chronos-surface)] shadow-sm" : "text-[var(--chronos-text-soft)] hover:bg-[var(--chronos-hover)]"
             }`}
             onClick={() => setMode("review")}
             type="button"
@@ -276,7 +281,7 @@ function App() {
           </button>
           <button
             className={`inline-flex items-center gap-1.5 rounded px-4 py-1.5 text-xs font-bold transition-all duration-200 ${
-              mode === "whiteboard" ? "bg-[var(--chronos-strong)] text-white shadow-sm" : "text-[var(--chronos-text-soft)] hover:bg-[var(--chronos-hover)]"
+              mode === "whiteboard" ? "bg-[var(--chronos-strong)] text-[var(--chronos-surface)] shadow-sm" : "text-[var(--chronos-text-soft)] hover:bg-[var(--chronos-hover)]"
             }`}
             onClick={() => setMode("whiteboard")}
             type="button"
@@ -286,7 +291,7 @@ function App() {
           </button>
           <button
             className={`inline-flex items-center gap-1.5 rounded px-4 py-1.5 text-xs font-bold transition-all duration-200 ${
-              mode === "settings" ? "bg-[var(--chronos-strong)] text-white shadow-sm" : "text-[var(--chronos-text-soft)] hover:bg-[var(--chronos-hover)]"
+              mode === "settings" ? "bg-[var(--chronos-strong)] text-[var(--chronos-surface)] shadow-sm" : "text-[var(--chronos-text-soft)] hover:bg-[var(--chronos-hover)]"
             }`}
             onClick={() => setMode("settings")}
             type="button"
@@ -420,17 +425,17 @@ function App() {
             <span className="flex h-1.5 w-1.5 rounded-full bg-green-600 animate-pulse" />
 
             {/* 数据库浮层悬停 Tooltip (修改为向顶部弹出，防止溢出屏幕) */}
-            <div className="data-popover absolute left-0 bottom-full mb-2 w-[360px] p-4 rounded-xl border text-left text-xs font-medium shadow-2xl opacity-0 scale-95 origin-bottom-left group-hover:opacity-100 group-hover:scale-100 pointer-events-none group-hover:pointer-events-auto transition-all duration-200 z-50">
+            <div className="data-popover absolute left-0 bottom-full mb-2 w-[360px] p-4 rounded-xl border text-left text-xs font-medium shadow-2xl opacity-0 scale-95 origin-bottom-left group-hover:opacity-100 group-hover:scale-100 pointer-events-none group-hover:pointer-events-auto transition-all duration-200 z-50 after:absolute after:top-full after:h-2.5 after:left-0 after:right-0 after:content-['']">
               <p className="font-bold text-[var(--chronos-strong)] mb-1">{t("db.title")}</p>
               <p className="text-[var(--chronos-muted)] leading-relaxed font-medium">
                 {t("db.description")}
               </p>
               {initError ? (
-                <p className="mt-2 text-red-600 border-t border-red-100 pt-1.5 font-bold">
+                <p className="mt-2 text-[var(--chronos-warn)] border-t border-[var(--chronos-border)] pt-1.5 font-bold">
                   {t("db.error")}: {initError}
                 </p>
               ) : (
-                <p className="mt-2 text-green-600 border-t border-green-100 pt-1.5 font-bold flex items-center gap-1">
+                <p className="mt-2 text-green-600 dark:text-green-400 border-t border-[var(--chronos-border)] pt-1.5 font-bold flex items-center gap-1">
                   ● {t("db.ready")}
                 </p>
               )}
@@ -448,7 +453,7 @@ function App() {
               </div>
               <div className="mt-3 flex items-center gap-2">
                 <button
-                  className="inline-flex items-center gap-1 rounded border border-[#2f6f73]/25 bg-[#2f6f73]/5 px-2 py-1 text-[11px] font-black text-[#2f6f73] hover:bg-[#2f6f73]/10 disabled:opacity-60"
+                  className="inline-flex items-center gap-1 rounded border border-[var(--chronos-accent)]/25 bg-[var(--chronos-accent-soft)] px-2 py-1 text-[11px] font-black text-[var(--chronos-accent)] hover:bg-[var(--chronos-accent)]/20 disabled:opacity-60 transition-colors"
                   disabled={dataActionBusy !== null}
                   onClick={handleCreateDataExport}
                   type="button"
@@ -457,7 +462,7 @@ function App() {
                   {dataActionBusy === "export" ? t("db.exporting") : t("db.export")}
                 </button>
                 <button
-                  className="inline-flex items-center gap-1 rounded border border-[#bc5f4d]/25 bg-[#bc5f4d]/5 px-2 py-1 text-[11px] font-black text-[#bc5f4d] hover:bg-[#bc5f4d]/10 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded border border-[var(--chronos-warn)]/25 bg-[color-mix(in_srgb,var(--chronos-warn)_10%,transparent)] px-2 py-1 text-[11px] font-black text-[var(--chronos-warn)] hover:bg-[color-mix(in_srgb,var(--chronos-warn)_20%,transparent)] disabled:opacity-50 transition-colors"
                   disabled={dataActionBusy !== null || !dataStatus?.latest_backup}
                   onClick={handleRestoreLatestBackup}
                   type="button"
@@ -467,7 +472,7 @@ function App() {
                 </button>
               </div>
               {dataActionMessage ? (
-                <p className="mt-2 break-words border-t border-[#e5ded1] pt-2 text-[11px] font-bold text-[#435047]">
+                <p className="mt-2 break-words border-t border-[var(--chronos-border)] pt-2 text-[11px] font-bold text-[var(--chronos-text-soft)]">
                   {dataActionMessage}
                 </p>
               ) : null}
@@ -550,10 +555,14 @@ function DataStatusLine({
   tone?: "normal" | "warn" | "danger";
 }) {
   const toneClass =
-    tone === "danger" ? "text-red-600" : tone === "warn" ? "text-[#bc5f4d]" : "text-[#23352d]";
+    tone === "danger"
+      ? "text-red-600 dark:text-red-400"
+      : tone === "warn"
+        ? "text-[var(--chronos-warn)]"
+        : "text-[var(--chronos-text-soft)]";
   return (
     <div className="grid grid-cols-[68px_minmax(0,1fr)] gap-2">
-      <span className="font-black text-[#8a938c]">{label}</span>
+      <span className="font-black text-[var(--chronos-muted)]">{label}</span>
       <span className={`truncate font-bold ${toneClass}`} title={value}>{value}</span>
     </div>
   );

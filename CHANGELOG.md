@@ -8,8 +8,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- EN: Fixed dark mode button hover contrast issue on calendar mode switchers, sidebars, and global active controls; updated `--chronos-hover` and added overrides.
+- ZH: 修复了深色模式下日历视图切换按钮、侧边栏选项卡及全局激活按钮的 Hover 与 Active 状态对比度过低的问题；调优了 `--chronos-hover` 色值并补全了相关覆盖样式。
+- EN: Fixed Concept Whiteboard card hover layout clipping issue by changing containment settings and enabling visible overflow.
+- ZH: 修复了概念白板卡片在 Hover 上移时顶部被容器裁剪显示不全的问题：移除了 `contain: paint` 渲染限制，并设置节点容器为 `overflow: visible`。
+- EN: Fixed overlap issue for auto-imported outline cards by grouping outlines under their parent note items and applying a dynamic vertical spacing layout with overlap self-recovery.
+- ZH: 修复了自动导入大纲卡片重叠拥挤的问题：通过将大纲按父笔记归组并依排序升序排列，实现相对于父笔记位置的动态垂直间距布局（260px），并内建重叠间距自适应恢复算法。
+- EN: Upgraded Concept Whiteboard visual aesthetics (inspired by graphif/project-graph) with glassmorphic nodes, glowing selection outlines, smooth step connection routing, and active flow animation lines.
+- ZH: 深度优化了概念白板的视觉与拓扑设计（参考 graphif/project-graph）：重构节点为半透明毛玻璃卡片（14px 圆角、精致柔和阴影与悬停发光特效），定制了交互式端口锚点（Handle），并将所有关系连线升级为带圆角的 Smoothstep 管道，且为未完成的复习/任务添加了动态流动动画效果。
+- EN: Fixed cramped layout in Whiteboard by increasing card widths, paddings, and expanding auto-layout spacing factors (horizontally to 300px, vertically to 200px/240px) to prevent card overlapping.
+- ZH: 优化了概念白板的卡片紧凑度与布局：增大了卡片宽度和内边距，并将自动生成的节点间距拉开（水平拉开至 300px 层次对齐，垂直拉开至 200px/240px），彻底解决卡片重叠和过于拥挤的问题。
+- EN: Adjusted dark mode color variables in App.css to significantly improve contrast ratio and reduce eye strain, while maintaining the signature forest-green aesthetic.
+- ZH: 优化了 App.css 中深色模式的各项颜色变量，在保持森林绿设计风格的前提下，显著提升了整体的对比度和文字清晰度，极大减轻了暗光环境下的用眼疲劳。
+- EN: Injected an early-apply script inside index.html to read settings from localStorage synchronously before render, resolving the visual flashing of light theme on application startup.
+- ZH: 在 index.html 中嵌入同步阻塞脚本，在 React 渲染前提前应用来自 localStorage 的主题和紧凑模式设置，彻底解决了启动时可能出现的短暂亮色闪烁问题。
+- EN: Fixed SQLite WAL footer status popover interactive hover gap issue and dark theme text contrast.
+- ZH: 修复了底部 SQLite WAL 数据库状态浮窗在鼠标移入时容易消失的间隙问题，并全面适配了其内部字体及按钮在深色模式下的对比度。
+- EN: Redesigned the Month Planning View to be extremely modern and premium, fully styled with CSS themes and stats cards icons.
+- ZH: 重新设计了日历月度复盘视图，采用精致的卡片式布局、新增关键指标图标，并全面通过 CSS 变量和网格样式适配深色模式。
+- EN: Recreated the Settings panel status badges as modern capsule-shaped tags, properly support scopeType variants, and synchronized them with global store preferences.
+- ZH: 将设置页面的状态标注重新实现为现代的圆角“小胶囊”药丸样式，支持基于全局、部分、状态等类型的细分配色。
+- EN: Fixed incomplete dark mode adaptation in Calendar, Review, and Whiteboard main views.
+- ZH: 修复了时间块、复习会话和概念白板三个主要视图中未完全适配深色模式的问题。
+- EN: Fixed the schedule reminders scope label in Settings panel, changing it from partial to global.
+- ZH: 修正了设置面板中日程提醒的生效范围标记，由“部分生效”改为“全局生效”。
+- EN: Fixed active tab bar text visibility contrast in dark mode.
+- ZH: 修复了深色模式下顶部活动选项卡文字看不清的对比度问题。
+- EN: Fixed background and text color contrast for sidebar buttons and cards in Review session.
+- ZH: 修复了复习会话中侧边栏闪卡按钮、主体卡片等元素在深色模式下的背景与白字冲突。
+- EN: Fixed month view calendar cells, progress track, and intensity badges for dark mode.
+- ZH: 修复了月度统计视图中单元格、进度条底色和三种计数标签在深色模式下的配色适配。
+- EN: Fixed Zoom controls overlapping with Legend in Whiteboard, moving it to bottom-right, and hid the React Flow watermark attribution.
+- ZH: 解决了概念白板中缩放控件与左下角图例重叠的问题（控件移至右下角），并隐藏了 React Flow 的水印标识。
+
 ### Added
 
+- EN: Added 3-level sidebar hierarchy (Notebook -> Outline -> Flashcard) in Review workspace, grouping cards by outline and supporting uncategorized sections.
+- ZH: 在复习会话中新增“笔记 -> 大纲 -> 闪卡”三级嵌套侧边栏，支持按大纲层级折叠、分类展示闪卡，并提供未分类闪卡的虚拟大纲折叠组。
+- EN: Added double-click outline card navigation in Whiteboard to automatically expand and focus the corresponding notebook/outline in the Review workspace.
+- ZH: 新增在概念白板中双击大纲卡片后，自动展开并定位复习会话中对应笔记本与大纲复习队列的功能。
 - EN: Added a Settings workspace with persisted language, theme, startup view, reminder, compact mode, data protection, integration, and diagnostic preferences.
 - ZH: 新增设置工作区，持久化管理语言、主题、启动视图、提醒、紧凑模式、数据保护、集成和诊断偏好。
 - EN: Added a lightweight Chinese/English i18n layer and light/dark/system theme tokens for the app shell, settings workspace, and data protection panel.
@@ -27,6 +66,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- EN: Changed Review workspace visible cards filter to support outline-level and uncategorized-level filtering.
+- ZH: 修改复习会话的主视图闪卡过滤机制，支持精确匹配大纲或未分类闪卡子集。
+- EN: Redesigned Review sidebar buttons and elements using CSS variables for robust theme compatibility (dark/light theme).
+- ZH: 基于 CSS 变量重构了复习会话侧边栏交互样式，确保深色模式下有绝佳的对比度与视觉一致性。
 - EN: Replaced generated application icon assets with transparent-background assets derived from `icon-remove-bg.png`.
 - ZH: 使用 `icon-remove-bg.png` 重新生成并替换透明背景应用图标资产。
 - EN: Replaced the app header brand icon, frontend favicon, and stale Vite/React template icons with the transparent ChronosLearn icon source.

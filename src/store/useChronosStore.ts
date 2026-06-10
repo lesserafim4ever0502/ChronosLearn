@@ -62,6 +62,7 @@ interface ChronosState {
   reviewPool: ReviewPool;
   syncSummary: SyncSummary | null;
   selectedReviewItemId: string | null;
+  selectedReviewOutlineId: string | null;
   whiteboardSelection: string | null;
   isLoading: boolean;
   initDatabase: (dbDir: string) => Promise<void>;
@@ -87,6 +88,7 @@ interface ChronosState {
   getFlashcardsByItem: (itemId: string) => Promise<Flashcard[]>;
   saveWhiteboardEdges: (edges: Array<{ id: string; source: string; target: string }>) => Promise<void>;
   setSelectedReviewItemId: (itemId: string | null) => void;
+  setSelectedReviewOutlineId: (outlineId: string | null) => void;
   setWhiteboardSelection: (nodeId: string | null) => void;
 }
 
@@ -104,10 +106,11 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
   items: [],
   reviewPool: {
     dueCount: 0,
-    title: "FSRS 今日复习任务",
+    title: "FSRS Review",
   },
   syncSummary: null,
   selectedReviewItemId: null,
+  selectedReviewOutlineId: null,
   whiteboardSelection: null,
   isLoading: false,
 
@@ -249,7 +252,7 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
         dueFlashcards: cards,
         reviewPool: {
           dueCount: cards.length,
-          title: "FSRS 今日复习任务",
+          title: "FSRS Review",
         },
       });
     } catch (e) {
@@ -285,7 +288,7 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
       allFlashcards,
       reviewPool: {
         dueCount: remaining.length,
-        title: "FSRS 今日复习任务",
+        title: "FSRS Review",
       },
     });
   },
@@ -344,6 +347,10 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
 
   setSelectedReviewItemId(itemId) {
     set({ selectedReviewItemId: itemId });
+  },
+
+  setSelectedReviewOutlineId(outlineId) {
+    set({ selectedReviewOutlineId: outlineId });
   },
 
   setWhiteboardSelection(nodeId) {

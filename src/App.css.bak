@@ -1,0 +1,860 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+:root {
+  --chronos-bg: #f5f3ee;
+  --chronos-surface: #fffdf9;
+  --chronos-panel: #fbfaf7;
+  --chronos-border: #d9d2c3;
+  --chronos-text: #17201b;
+  --chronos-text-soft: #435047;
+  --chronos-muted: #647067;
+  --chronos-strong: #23352d;
+  --chronos-hover: #eee8dc;
+  --chronos-accent: #2f6f73;
+  --chronos-accent-soft: rgba(47, 111, 115, 0.1);
+  --chronos-warn: #bc5f4d;
+  color: #17201b;
+  background: #f5f3ee;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root[data-theme="dark"] {
+  --chronos-bg: #111613;
+  --chronos-surface: #171d19;
+  --chronos-panel: #1d2520;
+  --chronos-border: #38463e;
+  --chronos-text: #f5f7f4;
+  --chronos-text-soft: #dce4dd;
+  --chronos-muted: #a3b2a7;
+  --chronos-strong: #f0f5f1;
+  --chronos-hover: #232c26;
+  --chronos-accent: #78c0b3;
+  --chronos-accent-soft: rgba(120, 192, 179, 0.16);
+  --chronos-warn: #e0947d;
+  color: var(--chronos-text);
+  background: var(--chronos-bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--chronos-bg);
+}
+
+body,
+button {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.chronos-shell {
+  min-height: 100vh;
+  background:
+    linear-gradient(90deg, rgba(23, 32, 27, 0.04) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(23, 32, 27, 0.04) 1px, transparent 1px),
+    #f5f3ee;
+  background-size: 28px 28px;
+}
+
+.app-shell {
+  color: var(--chronos-text);
+  border-color: var(--chronos-border);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--chronos-text) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(180deg, color-mix(in srgb, var(--chronos-text) 5%, transparent) 1px, transparent 1px),
+    var(--chronos-bg);
+  background-size: 28px 28px;
+}
+
+.app-header,
+.app-footer {
+  border-color: var(--chronos-border);
+  background: color-mix(in srgb, var(--chronos-panel) 94%, transparent);
+  color: var(--chronos-muted);
+}
+
+.app-tabs {
+  border-color: var(--chronos-border);
+  background: var(--chronos-surface);
+}
+
+.data-popover {
+  border-color: var(--chronos-border);
+  background: var(--chronos-surface);
+  color: var(--chronos-text-soft);
+}
+
+.workspace-view-settings {
+  background: var(--chronos-bg);
+}
+
+:root[data-compact="true"] .calendar-hour {
+  height: 44px;
+}
+
+.calendar-hour {
+  height: 52px;
+}
+
+.workspace-root,
+.workspace-view {
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-view {
+  flex: 1 1 auto;
+  overflow: hidden;
+  contain: layout paint;
+}
+
+.workspace-view-calendar {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-view-review,
+.workspace-view-whiteboard {
+  transform: translate3d(0, 0, 0);
+}
+
+.settings-section {
+  border-top: 1px solid var(--chronos-border);
+  padding-top: 16px;
+}
+
+.settings-list {
+  display: grid;
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--chronos-border);
+  border-radius: 8px;
+  background: var(--chronos-border);
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 46px;
+  background: var(--chronos-surface);
+  padding: 9px 12px;
+  color: var(--chronos-text);
+}
+
+.settings-hint,
+.settings-message {
+  color: var(--chronos-muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.settings-message {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+
+.settings-segmented {
+  display: inline-flex;
+  border: 1px solid var(--chronos-border);
+  border-radius: 6px;
+  background: var(--chronos-panel);
+  padding: 2px;
+}
+
+.settings-segmented button,
+.settings-action,
+.settings-toggle {
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--chronos-text-soft);
+  font-size: 12px;
+  font-weight: 900;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.settings-segmented button {
+  min-width: 64px;
+  padding: 5px 9px;
+}
+
+.settings-segmented .settings-segmented-active {
+  background: var(--chronos-strong);
+  color: var(--chronos-surface);
+}
+
+.settings-action {
+  border: 1px solid color-mix(in srgb, var(--chronos-accent) 32%, transparent);
+  background: var(--chronos-accent-soft);
+  color: var(--chronos-accent);
+  padding: 7px 10px;
+}
+
+.settings-action-warn {
+  border-color: color-mix(in srgb, var(--chronos-warn) 32%, transparent);
+  background: color-mix(in srgb, var(--chronos-warn) 10%, transparent);
+  color: var(--chronos-warn);
+}
+
+.settings-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.settings-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--chronos-border);
+  background: var(--chronos-panel);
+  padding: 4px 8px 4px 5px;
+}
+
+.settings-toggle span {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--chronos-muted);
+}
+
+.settings-toggle-on {
+  border-color: color-mix(in srgb, var(--chronos-accent) 40%, transparent);
+  color: var(--chronos-accent);
+}
+
+.settings-toggle-on span {
+  background: var(--chronos-accent);
+}
+
+.settings-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.review-workspace,
+.whiteboard-workspace {
+  contain: layout paint;
+}
+
+.review-sidebar,
+.review-main,
+.review-detail,
+.whiteboard-flow-shell,
+.whiteboard-detail-float {
+  contain: layout paint;
+}
+
+.review-queue-row,
+.review-card-button,
+.whiteboard-drilldown-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 80px;
+}
+
+.schedule-block {
+  transform: translate3d(0, 0, 0);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  will-change: transform;
+}
+
+.react-flow__node {
+  border-radius: 8px;
+  border: 1px solid rgba(44, 61, 54, 0.18);
+  box-shadow: none;
+  font-size: 12px;
+  contain: layout paint;
+}
+
+.react-flow__edge-path {
+  vector-effect: non-scaling-stroke;
+}
+
+.whiteboard-node-card {
+  contain: layout paint;
+  transform: translate3d(0, 0, 0);
+}
+
+@keyframes timerGlow {
+  0%, 100% {
+    box-shadow: 0 0 20px rgba(47, 111, 115, 0.15), inset 0 0 60px rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 45px rgba(47, 111, 115, 0.45), inset 0 0 80px rgba(255, 255, 255, 0.08);
+    border-color: rgba(47, 111, 115, 0.6);
+  }
+}
+
+.timer-running {
+  animation: timerGlow 3s ease-in-out infinite;
+}
+
+/* 全局定制的极细、低调且优雅的半透明滚动条，默认隐藏或极淡，鼠标悬浮时淡入，避免视觉杂乱 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+  background-color: transparent;
+}
+
+::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(47, 111, 115, 0.08); /* 超轻的松绿灰色半透明 */
+  border-radius: 9999px;
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+  transition: background-color 0.22s ease-in-out;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(47, 111, 115, 0.28); /* 鼠标悬浮时微微加深 */
+}
+
+/* 兼容 Firefox 系统的淡化滚动条配置 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(47, 111, 115, 0.08) transparent;
+}
+
+/* 自定义排程悬浮卡片微动动画 */
+@keyframes tooltipFadeIn {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-tooltip {
+  animation: tooltipFadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ==========================================================================
+   Dark Mode Deep Integration / 深色模式深度适配
+   ========================================================================== */
+:root[data-theme="dark"] {
+  --grid-line-color: var(--chronos-border);
+}
+
+:root[data-theme="dark"] * {
+  scrollbar-color: rgba(111, 183, 170, 0.14) transparent;
+}
+
+/* React Flow Attribution Cleanup */
+.react-flow__attribution {
+  display: none !important;
+}
+
+/* 1. Global View Adapters */
+:root[data-theme="dark"] .workspace-view-calendar,
+:root[data-theme="dark"] .workspace-view-review,
+:root[data-theme="dark"] .workspace-view-whiteboard {
+  background-color: var(--chronos-bg) !important;
+  color: var(--chronos-text) !important;
+}
+
+/* 2. Calendar View Specifics */
+:root[data-theme="dark"] .workspace-view-calendar section,
+:root[data-theme="dark"] .workspace-view-calendar aside,
+:root[data-theme="dark"] .workspace-view-calendar select,
+:root[data-theme="dark"] .workspace-view-calendar input {
+  background-color: var(--chronos-surface) !important;
+  border-color: var(--chronos-border) !important;
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar header,
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#f8f5ee\],
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fbfaf7\] {
+  background-color: var(--chronos-panel) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .bg-white,
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fffdf9\],
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fffdf9\]\/50,
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fffdf9\]\/20,
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fffdf9\]\/95,
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fffdf9\]\/85,
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fbfaf7\]\/85,
+:root[data-theme="dark"] .workspace-view-calendar .mobile-drawer-panel {
+  background-color: var(--chronos-surface) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#23352d\]\/\[0\.02\],
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#23352d\]\/5 {
+  background-color: rgba(220, 233, 222, 0.05) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .text-\[\#17201b\],
+:root[data-theme="dark"] .workspace-view-calendar .text-\[\#23352d\] {
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .text-\[\#435047\],
+:root[data-theme="dark"] .workspace-view-calendar .text-\[\#647067\],
+:root[data-theme="dark"] .workspace-view-calendar .text-\[\#8a938c\] {
+  color: var(--chronos-text-soft) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .border-\[\#d9d2c3\],
+:root[data-theme="dark"] .workspace-view-calendar .border-\[\#cfc7b6\],
+:root[data-theme="dark"] .workspace-view-calendar .border-\[\#cfc7b6\]\/70,
+:root[data-theme="dark"] .workspace-view-calendar .border-\[\#cfc7b6\]\/50,
+:root[data-theme="dark"] .workspace-view-calendar .border-\[\#e5ded1\] {
+  border-color: var(--chronos-border) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#cfc7b6\],
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#cfc7b6\]\/50 {
+  background-color: var(--chronos-border) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .hover\:bg-\[\#eee8dc\]\/60:hover {
+  background-color: var(--chronos-hover) !important;
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fffdfa\] {
+  background-color: var(--chronos-panel) !important;
+}
+
+/* Month View Calendar Badges/Track Overrides */
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#edf2ef\] {
+  background-color: var(--chronos-panel) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#edf6f3\] {
+  background-color: rgba(111, 183, 170, 0.12) !important;
+  color: var(--chronos-accent) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fdf0ed\] {
+  background-color: rgba(217, 138, 114, 0.12) !important;
+  color: var(--chronos-warn) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fff4df\] {
+  background-color: rgba(217, 119, 6, 0.12) !important;
+  color: #d97706 !important;
+}
+
+/* 3. Review View Specifics */
+:root[data-theme="dark"] .workspace-view-review section,
+:root[data-theme="dark"] .workspace-view-review aside,
+:root[data-theme="dark"] .workspace-view-review div,
+:root[data-theme="dark"] .workspace-view-review select,
+:root[data-theme="dark"] .workspace-view-review input,
+:root[data-theme="dark"] .workspace-view-review textarea {
+  background-color: var(--chronos-surface) !important;
+  border-color: var(--chronos-border) !important;
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-review .bg-white,
+:root[data-theme="dark"] .workspace-view-review .bg-\[\#fffdf9\],
+:root[data-theme="dark"] .workspace-view-review .bg-\[\#fbfaf7\] {
+  background-color: var(--chronos-surface) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-review .bg-\[\#fffaf5\],
+:root[data-theme="dark"] .workspace-view-review .bg-\[\#f8f5ee\] {
+  background-color: var(--chronos-panel) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-review .bg-\[\#f8f5ee\]\/60 {
+  background-color: rgba(32, 39, 32, 0.6) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-review .text-\[\#17201b\],
+:root[data-theme="dark"] .workspace-view-review .text-\[\#23352d\] {
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-review .text-\[\#435047\],
+:root[data-theme="dark"] .workspace-view-review .text-\[\#647067\],
+:root[data-theme="dark"] .workspace-view-review .text-\[\#8a938c\] {
+  color: var(--chronos-text-soft) !important;
+}
+
+/* Review Sidebar Card Buttons */
+:root[data-theme="dark"] .workspace-view-review .review-card-button {
+  background-color: var(--chronos-surface) !important;
+  border-color: var(--chronos-border) !important;
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-review .review-card-button.bg-\[\#edf6f3\] {
+  background-color: var(--chronos-accent-soft) !important;
+  border-color: var(--chronos-accent) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-review .review-card-button .bg-\[\#fffaf5\] {
+  background-color: var(--chronos-panel) !important;
+  color: var(--chronos-warn) !important;
+}
+
+/* 4. Whiteboard View Specifics */
+:root[data-theme="dark"] .workspace-view-whiteboard .whiteboard-workspace,
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#fbfaf7\] {
+  background-color: var(--chronos-bg) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-white,
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#fffdf9\],
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#fffdf9\]\/95,
+:root[data-theme="dark"] .workspace-view-whiteboard .whiteboard-node-card,
+:root[data-theme="dark"] .workspace-view-whiteboard .whiteboard-detail-float,
+:root[data-theme="dark"] .workspace-view-whiteboard .whiteboard-drilldown-card {
+  background-color: var(--chronos-surface) !important;
+  border-color: var(--chronos-border) !important;
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#f8f5ee\],
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#fffaf5\],
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#eee8dc\] {
+  background-color: var(--chronos-panel) !important;
+  color: var(--chronos-text-soft) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-whiteboard .text-\[\#23352d\],
+:root[data-theme="dark"] .workspace-view-whiteboard .text-\[\#5a483e\],
+:root[data-theme="dark"] .workspace-view-whiteboard .text-\[\#5c2a1e\],
+:root[data-theme="dark"] .workspace-view-whiteboard .text-\[\#1f3730\] {
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-whiteboard .text-\[\#435047\],
+:root[data-theme="dark"] .workspace-view-whiteboard .text-\[\#647067\],
+:root[data-theme="dark"] .workspace-view-whiteboard .text-\[\#8a938c\] {
+  color: var(--chronos-text-soft) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-whiteboard .border-\[\#d9d2c3\],
+:root[data-theme="dark"] .workspace-view-whiteboard .border-\[\#cfc7b6\],
+:root[data-theme="dark"] .workspace-view-whiteboard .border-\[\#e5ded1\] {
+  border-color: var(--chronos-border) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#fdf5f3\] {
+  background-color: rgba(217, 138, 114, 0.15) !important;
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#f3f8f6\] {
+  background-color: rgba(111, 183, 170, 0.15) !important;
+  color: var(--chronos-text) !important;
+}
+
+/* React Flow Controls Dark Mode Overrides */
+:root[data-theme="dark"] .react-flow__controls button {
+  background-color: var(--chronos-surface) !important;
+  border-color: var(--chronos-border) !important;
+  color: var(--chronos-text) !important;
+  fill: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .react-flow__controls button svg {
+  fill: var(--chronos-text) !important;
+}
+
+/* --- Month Planning View Modern Styles --- */
+.month-planning-container {
+  min-height: 0;
+  flex: 1 1 0%;
+  overflow-y: auto;
+  border-radius: 12px;
+  border: 1px solid var(--chronos-border);
+  background-color: var(--chronos-surface);
+  padding: 20px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.02);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.month-planning-title {
+  font-size: 1.125rem;
+  font-weight: 900;
+  color: var(--chronos-strong);
+  letter-spacing: -0.01em;
+}
+
+.month-planning-subtitle {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--chronos-muted);
+}
+
+.month-planning-legend {
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--chronos-muted);
+}
+
+.month-planning-stat-card {
+  border-radius: 10px;
+  border: 1px solid var(--chronos-border);
+  background: linear-gradient(135deg, var(--chronos-panel), var(--chronos-surface));
+  padding: 12px 14px;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.month-planning-stat-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--chronos-accent);
+  box-shadow: 0 4px 12px rgba(47, 111, 115, 0.08);
+}
+
+:root[data-theme="dark"] .month-planning-stat-card:hover {
+  box-shadow: 0 4px 12px rgba(111, 183, 170, 0.12);
+}
+
+.month-planning-stat-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background-color: var(--chronos-accent-soft);
+}
+
+.month-planning-weekday-header {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-radius: 8px 8px 0 0;
+  border: 1px solid var(--chronos-border);
+  border-bottom: none;
+  background-color: var(--chronos-panel);
+  overflow: hidden;
+}
+
+.month-planning-weekday-cell {
+  border-right: 1px solid var(--chronos-border);
+  padding: 10px 4px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--chronos-muted);
+}
+
+.month-planning-weekday-cell:last-child {
+  border-right: none;
+}
+
+.month-planning-days-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-radius: 0 0 8px 8px;
+  border: 1px solid var(--chronos-border);
+  background-color: var(--chronos-surface);
+  overflow: hidden;
+}
+
+.month-planning-day-cell {
+  min-height: 108px;
+  border-right: 1px solid var(--chronos-border);
+  border-bottom: 1px solid var(--chronos-border);
+  padding: 10px;
+  background-color: var(--chronos-surface);
+  transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  position: relative;
+}
+
+.month-planning-day-cell:nth-child(7n) {
+  border-right: none;
+}
+
+.month-planning-day-cell:nth-last-child(-n+7) {
+  border-bottom: none;
+}
+
+.month-planning-day-cell:hover {
+  background-color: var(--chronos-hover);
+  z-index: 10;
+}
+
+.month-planning-day-cell.outside-month {
+  background-color: var(--chronos-bg);
+  opacity: 0.45;
+}
+
+.month-planning-day-cell.today {
+  z-index: 20;
+  box-shadow: inset 0 0 0 2px var(--chronos-accent), 0 0 12px rgba(47, 111, 115, 0.15);
+}
+
+:root[data-theme="dark"] .month-planning-day-cell.today {
+  box-shadow: inset 0 0 0 2px var(--chronos-accent), 0 0 16px rgba(111, 183, 170, 0.2);
+}
+
+.month-planning-day-num {
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--chronos-text);
+  font-family: monospace, sans-serif;
+}
+
+.month-planning-today-badge {
+  border-radius: 4px;
+  background-color: var(--chronos-accent);
+  padding: 2px 6px;
+  font-size: 9px;
+  font-weight: 900;
+  color: var(--chronos-surface);
+}
+
+.month-planning-progress-track {
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--chronos-border);
+  opacity: 0.7;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.month-planning-progress-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background-color: var(--chronos-accent);
+  background-image: linear-gradient(90deg, var(--chronos-accent), color-mix(in srgb, var(--chronos-accent) 70%, white));
+}
+
+:root[data-theme="dark"] .month-planning-progress-fill {
+  background-image: linear-gradient(90deg, var(--chronos-accent), color-mix(in srgb, var(--chronos-accent) 70%, black));
+}
+
+.month-planning-badge-row {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.month-planning-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 2px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.month-planning-badge.focus {
+  background-color: var(--chronos-accent-soft);
+  color: var(--chronos-accent);
+}
+
+.month-planning-badge.cards {
+  background-color: color-mix(in srgb, var(--chronos-warn) 10%, transparent);
+  color: var(--chronos-warn);
+}
+
+.month-planning-badge.tasks {
+  background-color: rgba(217, 119, 6, 0.1);
+  color: #b45309;
+}
+
+:root[data-theme="dark"] .month-planning-badge.tasks {
+  background-color: rgba(250, 204, 21, 0.12);
+  color: #eab308;
+}
+
+.month-planning-overdue {
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--chronos-warn);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- Settings Capsule Badge Style --- */
+.settings-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 800;
+  border-radius: 9999px;
+  line-height: 1.2;
+  margin-left: 8px;
+  border: 1px solid transparent;
+  transition: all 0.2s ease;
+}
+
+.settings-scope-badge.badge-global {
+  background-color: var(--chronos-accent-soft);
+  color: var(--chronos-accent);
+  border-color: color-mix(in srgb, var(--chronos-accent) 25%, transparent);
+}
+
+.settings-scope-badge.badge-partial {
+  background-color: color-mix(in srgb, var(--chronos-warn) 10%, transparent);
+  color: var(--chronos-warn);
+  border-color: color-mix(in srgb, var(--chronos-warn) 25%, transparent);
+}
+
+.settings-scope-badge.badge-status {
+  background-color: var(--chronos-accent-soft);
+  color: var(--chronos-accent);
+  border-color: color-mix(in srgb, var(--chronos-accent) 25%, transparent);
+}
+
+.settings-scope-badge.badge-pending {
+  background-color: rgba(138, 147, 140, 0.1);
+  color: var(--chronos-muted);
+  border-color: rgba(138, 147, 140, 0.2);
+}
+
+.settings-scope-badge:hover {
+  background-color: var(--chronos-accent);
+  color: var(--chronos-surface);
+  border-color: var(--chronos-accent);
+}
+

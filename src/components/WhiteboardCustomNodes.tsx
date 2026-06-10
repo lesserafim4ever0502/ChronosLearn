@@ -1,6 +1,8 @@
 import { memo } from "react";
 import { Handle, Position } from "@xyflow/react";
 import { CalendarClock, ChevronDown, ChevronRight, StickyNote } from "lucide-react";
+import { translate } from "../i18n";
+import { useSettingsStore } from "../store/useSettingsStore";
 
 interface WhiteboardNodeData {
   label: string;
@@ -20,14 +22,17 @@ interface WhiteboardNodeData {
 }
 
 export const CustomNoteNode = memo(function CustomNoteNode({ id, data }: { id: string; data: WhiteboardNodeData }) {
+  const language = useSettingsStore((state) => state.language);
+  const t = (key: string, params?: Record<string, string | number>) => translate(language, key, params);
+
   return (
-    <div className="whiteboard-node-card w-[220px] rounded-lg border border-[#d9d2c3] bg-[#fffdf9] p-3 text-[#23352d] shadow-sm transition-colors hover:border-[#2f6f73]/40">
+    <div className="whiteboard-node-card w-[250px] rounded-lg border border-[#d9d2c3] bg-[#fffdf9] p-4 text-[#23352d] shadow-sm transition-colors hover:border-[#2f6f73]/40">
       <div className="flex items-center gap-2 mb-2 border-b border-[#eee8dc] pb-2">
         <div className="grid size-6 place-items-center rounded bg-[#eee8dc]/50 text-[#647067]">
           <StickyNote size={14} />
         </div>
         <div className="text-xs font-bold uppercase tracking-wider text-[#647067]">
-          {data.nodeKind === "outline" ? "大纲节点" : "笔记源"}
+          {data.nodeKind === "outline" ? t("whiteboard.node.outline") : t("whiteboard.node.note")}
         </div>
         {data.canCollapse ? (
           <button
@@ -36,7 +41,7 @@ export const CustomNoteNode = memo(function CustomNoteNode({ id, data }: { id: s
               event.stopPropagation();
               data.onToggleCollapse?.(id);
             }}
-            title={data.collapsed ? "展开分支" : "收起分支"}
+            title={data.collapsed ? t("whiteboard.expand") : t("whiteboard.collapse")}
             type="button"
           >
             {data.collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
@@ -50,11 +55,11 @@ export const CustomNoteNode = memo(function CustomNoteNode({ id, data }: { id: s
         <div className="mt-1 text-[10px] font-black uppercase tracking-wide text-[#8a938c]">{data.subtitle}</div>
       ) : null}
       <div className="mt-2 grid grid-cols-2 gap-1 text-[10px] font-black text-[#647067]">
-        <span className="rounded bg-[#f8f5ee] px-1.5 py-1">卡片 {data.cardCount ?? 0}</span>
-        <span className="rounded bg-[#f8f5ee] px-1.5 py-1">{data.collapsed ? `分支 ${data.childCount ?? 0}` : `待复习 ${data.dueCount ?? 0}`}</span>
+        <span className="rounded bg-[#f8f5ee] px-1.5 py-1">{t("common.cards", { count: data.cardCount ?? 0 })}</span>
+        <span className="rounded bg-[#f8f5ee] px-1.5 py-1">{data.collapsed ? t("common.branches", { count: data.childCount ?? 0 }) : t("common.due", { count: data.dueCount ?? 0 })}</span>
       </div>
-      <Handle type="source" position={Position.Right} className="!w-2 !h-2 !bg-[#8a938c] !border-2 !border-white" />
-      <Handle type="target" position={Position.Left} className="!w-2 !h-2 !bg-[#8a938c] !border-2 !border-white" />
+      <Handle type="source" position={Position.Right} className="whiteboard-handle" />
+      <Handle type="target" position={Position.Left} className="whiteboard-handle" />
     </div>
   );
 });
@@ -63,10 +68,12 @@ export const CustomScheduleNode = memo(function CustomScheduleNode({ id, data }:
   const isSrs = data.scheduleType === "srs_review";
   const isTask = data.nodeKind === "task";
   const title = data.label;
+  const language = useSettingsStore((state) => state.language);
+  const t = (key: string, params?: Record<string, string | number>) => translate(language, key, params);
 
   return (
     <div
-      className={`whiteboard-node-card w-[230px] rounded-lg border p-3 shadow-sm transition-colors ${
+      className={`whiteboard-node-card w-[260px] rounded-lg border p-4 shadow-sm transition-colors ${
         isTask
           ? "border-[#d9d2c3] bg-[#fffdf9] text-[#23352d]"
           : isSrs
@@ -83,7 +90,7 @@ export const CustomScheduleNode = memo(function CustomScheduleNode({ id, data }:
           <CalendarClock size={14} />
         </div>
         <div className={`text-xs font-bold uppercase tracking-wider ${isTask ? "text-[#647067]" : isSrs ? "text-[#bc5f4d]" : "text-[#2f6f73]"}`}>
-          {isTask ? "任务节点" : isSrs ? "SRS 复习时间块" : "普通时间块"}
+          {isTask ? t("whiteboard.node.task") : isSrs ? t("whiteboard.node.srs") : t("whiteboard.node.normal")}
         </div>
         {data.canCollapse ? (
           <button
@@ -92,7 +99,7 @@ export const CustomScheduleNode = memo(function CustomScheduleNode({ id, data }:
               event.stopPropagation();
               data.onToggleCollapse?.(id);
             }}
-            title={data.collapsed ? "展开分支" : "收起分支"}
+            title={data.collapsed ? t("whiteboard.expand") : t("whiteboard.collapse")}
             type="button"
           >
             {data.collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
@@ -103,8 +110,8 @@ export const CustomScheduleNode = memo(function CustomScheduleNode({ id, data }:
         {title}
       </div>
       <div className="mt-2 flex items-center justify-between gap-2 text-[10px] font-black text-[#647067]">
-        <span className="truncate">{data.subtitle ?? "未绑定时间"}</span>
-        <span className="rounded bg-white/60 px-1.5 py-0.5">{data.status === "completed" ? "完成" : "待执行"}</span>
+        <span className="truncate">{data.subtitle ?? t("whiteboard.unboundTime")}</span>
+        <span className="rounded bg-white/60 px-1.5 py-0.5">{data.status === "completed" ? t("common.completed") : t("common.pending")}</span>
       </div>
       {isTask ? (
         <div className="mt-2">
@@ -112,12 +119,12 @@ export const CustomScheduleNode = memo(function CustomScheduleNode({ id, data }:
             <div className="h-full rounded-full bg-[#2f6f73]" style={{ width: `${data.progress ?? 0}%` }} />
           </div>
           <p className="mt-1 text-[10px] font-bold text-[#647067]">
-            {data.totalSubtasks ? `${data.completedSubtasks ?? 0}/${data.totalSubtasks} 子任务` : `进度 ${data.progress ?? 0}%`}
+            {data.totalSubtasks ? t("common.subtasks", { done: data.completedSubtasks ?? 0, total: data.totalSubtasks }) : t("common.progress", { count: data.progress ?? 0 })}
           </p>
         </div>
       ) : null}
-      <Handle type="target" position={Position.Left} className={`!w-2 !h-2 !border-2 !border-white ${isSrs ? "!bg-[#bc5f4d]" : "!bg-[#2f6f73]"}`} />
-      <Handle type="source" position={Position.Right} className={`!w-2 !h-2 !border-2 !border-white ${isSrs ? "!bg-[#bc5f4d]" : "!bg-[#2f6f73]"}`} />
+      <Handle type="target" position={Position.Left} className={`whiteboard-handle ${isSrs ? "srs" : "task"}`} />
+      <Handle type="source" position={Position.Right} className={`whiteboard-handle ${isSrs ? "srs" : "task"}`} />
     </div>
   );
 });

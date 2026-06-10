@@ -3275,40 +3275,56 @@ function MonthPlanningView({
   const maxFocusMinutes = Math.max(1, ...monthSummaries.map((summary) => Math.round(summary.completed_focus_seconds / 60)));
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-[#d9d2c3] bg-[#fffdf9] p-4 shadow-sm">
+    <div className="month-planning-container">
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
           <div className="mb-4 flex items-end justify-between gap-3">
             <div>
-              <h2 className="text-base font-black text-[#23352d]">
+              <h2 className="month-planning-title">
                 {today.toLocaleDateString("zh-CN", { year: "numeric", month: "long" })} 复盘
               </h2>
-              <p className="mt-1 text-xs font-semibold text-[#647067]">
+              <p className="month-planning-subtitle">
                 查看已经发生的学习投入、复习完成和任务收尾，不在这里编排未来卡片。
               </p>
             </div>
-            <div className="hidden items-center gap-2 text-[11px] font-bold text-[#647067] sm:flex">
-              <span className="h-2 w-2 rounded-full bg-[#2f6f73]" /> 专注
-              <span className="h-2 w-2 rounded-full bg-[#bc5f4d]" /> 复习
-              <span className="h-2 w-2 rounded-full bg-[#d97706]" /> 任务
+            <div className="month-planning-legend hidden items-center gap-2 sm:flex">
+              <span className="h-2 w-2 rounded-full bg-[#2f6f73] dark:bg-[#6fb7aa]" /> 专注
+              <span className="h-2 w-2 rounded-full bg-[#bc5f4d] dark:bg-[#d98a72]" /> 复习
+              <span className="h-2 w-2 rounded-full bg-[#d97706] dark:bg-[#facc15]" /> 任务
             </div>
           </div>
 
           <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4">
-            <MonthSummaryStat label="已专注" value={`${totalFocusMinutes}m`} />
-            <MonthSummaryStat label="计划负载" value={`${totalScheduledMinutes}m`} />
-            <MonthSummaryStat label="复习卡片" value={`${totalReviewedCards}`} />
-            <MonthSummaryStat label="完成任务" value={`${totalCompletedTasks}`} />
+            <MonthSummaryStat
+              label="已专注"
+              value={`${totalFocusMinutes}m`}
+              icon={<Clock size={13} className="text-[var(--chronos-accent)]" />}
+            />
+            <MonthSummaryStat
+              label="计划负载"
+              value={`${totalScheduledMinutes}m`}
+              icon={<CalendarDays size={13} className="text-[var(--chronos-muted)]" />}
+            />
+            <MonthSummaryStat
+              label="复习卡片"
+              value={`${totalReviewedCards}`}
+              icon={<BookOpen size={13} className="text-[var(--chronos-warn)]" />}
+            />
+            <MonthSummaryStat
+              label="完成任务"
+              value={`${totalCompletedTasks}`}
+              icon={<Check size={13} className="text-[#d97706] dark:text-[#facc15]" />}
+            />
           </div>
 
-          <div className="grid grid-cols-7 rounded-t-md border border-b-0 border-[#d9d2c3] bg-[#f8f5ee]">
+          <div className="month-planning-weekday-header">
             {weekdayLabels.map((label) => (
-              <div className="border-r border-[#d9d2c3] px-2 py-2 text-center text-[11px] font-black text-[#647067] last:border-r-0" key={label}>
+              <div className="month-planning-weekday-cell" key={label}>
                 {label}
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-7 rounded-b-md border border-[#d9d2c3] bg-white">
+          <div className="month-planning-days-grid">
             {visibleDates.map((date) => {
               const dayKey = startOfDay(date).getTime();
               const summary = summaryByDay.get(dayKey);
@@ -3320,31 +3336,29 @@ function MonthPlanningView({
               const intensity = Math.min(1, focusMinutes / maxFocusMinutes);
               return (
                 <div
-                  className={`min-h-[104px] border-r border-b border-[#eee8dc] p-2 last:border-r-0 ${
-                    isOutsideMonth ? "bg-[#fbfaf7] text-[#8a938c]" : "bg-[#fffdf9] text-[#23352d]"
-                  } ${isToday ? "ring-2 ring-inset ring-[#23352d]" : ""}`}
+                  className={`month-planning-day-cell ${isOutsideMonth ? "outside-month" : ""} ${isToday ? "today" : ""}`}
                   key={date.toISOString()}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black tabular-nums">{date.getDate()}</span>
+                    <span className="month-planning-day-num">{date.getDate()}</span>
                     {isToday ? (
-                      <span className="rounded bg-[#23352d] px-1.5 py-0.5 text-[9px] font-black text-white">今天</span>
+                      <span className="month-planning-today-badge">今天</span>
                     ) : null}
                   </div>
                   <div className="mt-3">
-                    <div className="h-2 rounded-full bg-[#edf2ef]" title={`专注 ${focusMinutes} 分钟`}>
+                    <div className="month-planning-progress-track" title={`专注 ${focusMinutes} 分钟`}>
                       <div
-                        className="h-full rounded-full bg-[#2f6f73]"
+                        className="month-planning-progress-fill"
                         style={{ width: intensity <= 0 ? "0%" : `${Math.max(8, intensity * 100)}%` }}
                       />
                     </div>
-                    <div className="mt-3 grid grid-cols-3 gap-1 text-[10px] font-black">
-                      <span className="rounded bg-[#edf6f3] px-1.5 py-1 text-[#2f6f73]">{focusMinutes}m</span>
-                      <span className="rounded bg-[#fdf0ed] px-1.5 py-1 text-[#bc5f4d]">{reviewedCards} 卡</span>
-                      <span className="rounded bg-[#fff4df] px-1.5 py-1 text-[#b45309]">{completedTasks} 项</span>
+                    <div className="month-planning-badge-row">
+                      <span className="month-planning-badge focus">{focusMinutes}m</span>
+                      <span className="month-planning-badge cards">{reviewedCards} 卡</span>
+                      <span className="month-planning-badge tasks">{completedTasks} 项</span>
                     </div>
                     {summary?.overdue_cards ? (
-                      <div className="mt-2 truncate text-[10px] font-bold text-[#8a938c]">仍有逾期 {summary.overdue_cards}</div>
+                      <div className="month-planning-overdue">仍有逾期 {summary.overdue_cards}</div>
                     ) : null}
                   </div>
                 </div>
@@ -3367,14 +3381,19 @@ function MonthPlanningView({
 function MonthSummaryStat({
   label,
   value,
+  icon,
 }: {
   label: string;
   value: string;
+  icon?: ReactNode;
 }) {
   return (
-    <div className="rounded-md border border-[#e5ded1] bg-[#fbfaf7] px-3 py-2">
-      <div className="text-[10px] font-black text-[#8a938c]">{label}</div>
-      <div className="mt-1 text-lg font-black tabular-nums text-[#23352d]">{value}</div>
+    <div className="month-planning-stat-card">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] font-black text-[var(--chronos-muted)]">{label}</span>
+        {icon ? <span className="month-planning-stat-icon">{icon}</span> : null}
+      </div>
+      <div className="mt-1 text-lg font-black tabular-nums text-[var(--chronos-text)]">{value}</div>
     </div>
   );
 }

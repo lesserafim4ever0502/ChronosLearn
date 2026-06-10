@@ -6,17 +6,20 @@ import {
   addEdge,
   useEdgesState,
   useNodesState,
+  SelectionMode,
   type Connection,
   type Edge,
   type EdgeChange,
   type Node,
 } from "@xyflow/react";
-import { BookOpen, CalendarClock, CheckCircle, Loader2, MousePointer2, RefreshCw, Sparkles, X } from "lucide-react";
+import { BookOpen, CalendarClock, CheckCircle, Loader2, MousePointer2, RefreshCw, Sparkles, X, Hand, BoxSelect } from "lucide-react";
 import { listWhiteboardData } from "../utils/tauriBridge";
-import type { Flashcard, WhiteboardData, WhiteboardItem, WhiteboardSchedule } from "../utils/tauriBridge";
+import type { Flashcard, WhiteboardData, WhiteboardItem, WhiteboardSchedule, NotebookOutlineNode } from "../utils/tauriBridge";
 import { useChronosStore } from "../store/useChronosStore";
 import { CustomNoteNode, CustomScheduleNode } from "./WhiteboardCustomNodes";
 import InlineMarkdown from "./InlineMarkdown";
+import { translate } from "../i18n";
+import { useSettingsStore } from "../store/useSettingsStore";
 
 const nodeTypes = {
   noteNode: CustomNoteNode,
@@ -25,11 +28,11 @@ const nodeTypes = {
 
 type WhiteboardNodeKind = "item" | "outline" | "task" | "schedule";
 
-const nodeKindLabels: Record<WhiteboardNodeKind, string> = {
-  item: "笔记",
-  outline: "大纲",
-  task: "任务",
-  schedule: "日程",
+const nodeKindLabelKeys: Record<WhiteboardNodeKind, string> = {
+  item: "whiteboard.kind.item",
+  outline: "whiteboard.kind.outline",
+  task: "whiteboard.kind.task",
+  schedule: "whiteboard.kind.schedule",
 };
 
 export default function WhiteboardCanvas() {
@@ -51,7 +54,11 @@ export default function WhiteboardCanvas() {
     task: true,
     schedule: true,
   });
-  const { saveNodePositions, getFlashcardsByItem, saveWhiteboardEdges, setWhiteboardSelection } = useChronosStore();
+  const { saveNodePositions, getFlashcardsByItem, saveWhiteboardEdges, setWhiteboardSelection, setSelectedReviewItemId, setSelectedReviewOutlineId } = useChronosStore();
+  const language = useSettingsStore((state) => state.language);
+  const setCurrentViewMode = useSettingsStore((state) => state.setCurrentViewMode);
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const t = useCallback((key: string, params?: Record<string, string | number>) => translate(language, key, params), [language]);
 
   const childIdsByNode = useMemo(() => {
     const grouped = new Map<string, Set<string>>();
@@ -146,25 +153,25 @@ export default function WhiteboardCanvas() {
     if (!selectedSchedule || !rawData) return null;
     if (selectedSchedule.knowledge_ref_type === "outline" && selectedSchedule.knowledge_ref_id) {
       const outline = rawData.outlines.find((candidate) => candidate.id === selectedSchedule.knowledge_ref_id);
-      return outline ? `绑定大纲：H${outline.level} ${outline.title}` : "绑定大纲已失效";
+      return outline ? t("whiteboard.boundOutline", { level: outline.level, title: outline.title }) : t("whiteboard.boundOutlineMissing");
     }
     if (selectedSchedule.knowledge_ref_type === "item" && selectedSchedule.knowledge_ref_id) {
       const item = rawData.items.find((candidate) => candidate.id === selectedSchedule.knowledge_ref_id);
-      return item ? `绑定整本笔记：${item.title ?? item.id}` : "绑定笔记已失效";
+      return item ? t("whiteboard.boundItem", { title: item.title ?? item.id }) : t("whiteboard.boundItemMissing");
     }
     if (selectedSchedule.task_id) {
       const task = rawData.tasks.find((candidate) => candidate.id === selectedSchedule.task_id);
-      return task ? `绑定任务：${task.title}` : "绑定任务已失效";
+      return task ? t("whiteboard.boundTask", { title: task.title }) : t("whiteboard.boundTaskMissing");
     }
-    return "未绑定知识或任务";
-  }, [rawData, selectedSchedule]);
+    return t("whiteboard.unbound");
+  }, [rawData, selectedSchedule, t]);
 
   const loadWhiteboardData = useCallback(async () => {
     setIsRefreshing(true);
     try {
       const data = await listWhiteboardData();
       setRawData(data);
-      const { nextNodes, nextEdges } = buildLearningPlanGraph(data);
+      const { nextNodes, nextEdges } = buildLearningPlanGraph(data, t);
       setNodes(nextNodes);
       setEdges(nextEdges);
       if (!selectedNodeIdRef.current && nextNodes.length) {
@@ -174,7 +181,7 @@ export default function WhiteboardCanvas() {
     } finally {
       setIsRefreshing(false);
     }
-  }, [setEdges, setNodes, setWhiteboardSelection]);
+  }, [setEdges, setNodes, setWhiteboardSelection, t]);
 
   useEffect(() => {
     void loadWhiteboardData();
@@ -192,26 +199,48 @@ export default function WhiteboardCanvas() {
   const handleNodeDragStop = useCallback((_event: MouseEvent, node: Node) => {
     const dragStart = dragStartRef.current;
     dragStartRef.current = null;
-    const descendants = new Set<string>();
-    collectDescendantIds(node.id, childIdsByNode, descendants);
     const deltaX = dragStart && dragStart.id === node.id ? node.position.x - dragStart.x : 0;
     const deltaY = dragStart && dragStart.id === node.id ? node.position.y - dragStart.y : 0;
+    if (deltaX === 0 && deltaY === 0) return;
+
     const baseNodes = dragStart?.nodes ?? nodes;
+    
+    // Check if the dragged node is part of the current selection
+    const isNodeSelected = baseNodes.find((n) => n.id === node.id)?.selected;
+    const draggedNodes = new Set<string>();
+    
+    if (isNodeSelected) {
+      // Move all selected nodes and their descendants together
+      baseNodes.forEach((n) => {
+        if (n.selected) {
+          draggedNodes.add(n.id);
+          collectDescendantIds(n.id, childIdsByNode, draggedNodes);
+        }
+      });
+    } else {
+      // Move only the dragged node and its descendants
+      draggedNodes.add(node.id);
+      collectDescendantIds(node.id, childIdsByNode, draggedNodes);
+    }
+
     const nextNodes = baseNodes.map((candidate) => {
+      if (!draggedNodes.has(candidate.id)) {
+        return candidate;
+      }
       if (candidate.id === node.id) {
         return { ...candidate, position: node.position };
       }
-      if (!descendants.has(candidate.id) || (deltaX === 0 && deltaY === 0)) {
-        return candidate;
-      }
+      const initialNode = baseNodes.find((n) => n.id === candidate.id);
+      if (!initialNode) return candidate;
       return {
         ...candidate,
         position: {
-          x: candidate.position.x + deltaX,
-          y: candidate.position.y + deltaY,
+          x: initialNode.position.x + deltaX,
+          y: initialNode.position.y + deltaY,
         },
       };
     });
+
     setNodes(nextNodes);
     const positions = nextNodes
       .filter((candidate) => candidate.id !== "empty-whiteboard")
@@ -222,17 +251,17 @@ export default function WhiteboardCanvas() {
       }));
     void saveNodePositions(positions);
   }, [childIdsByNode, nodes, saveNodePositions, setNodes]);
-
   const onConnect = useCallback((connection: Connection) => {
     shouldPersistEdgesRef.current = true;
     setEdges((currentEdges) => addEdge({
       ...connection,
       id: `edge-${connection.source}-${connection.target}`,
       data: { persisted: true },
-      style: { stroke: "#647067", strokeWidth: 2 },
+      type: "smoothstep",
+      pathOptions: { borderRadius: 12 },
+      style: { stroke: "var(--chronos-muted)", strokeWidth: 2 },
     } as Edge, currentEdges));
   }, [setEdges]);
-
   const handleEdgesChange = useCallback((changes: EdgeChange[]) => {
     if (changes.some((change) => change.type !== "select")) {
       shouldPersistEdgesRef.current = true;
@@ -269,37 +298,70 @@ export default function WhiteboardCanvas() {
   }, [setWhiteboardSelection]);
 
   const handleNodeDoubleClick = useCallback((_event: MouseEvent, node: Node) => {
-    if (!rawData || !node.id.startsWith("item-")) return;
-    const itemId = node.id.replace("item-", "");
-    const item = rawData.items.find((candidate) => candidate.id === itemId);
-    if (item) void openItemCards(item);
-  }, [openItemCards, rawData]);
+    if (!rawData) return;
+    if (node.id.startsWith("item-")) {
+      const itemId = node.id.replace("item-", "");
+      const item = rawData.items.find((candidate) => candidate.id === itemId);
+      if (item) void openItemCards(item);
+    } else if (node.id.startsWith("outline-")) {
+      const outlineId = node.id.replace("outline-", "");
+      const outline = rawData.outlines.find((candidate) => candidate.id === outlineId);
+      if (outline) {
+        setSelectedReviewItemId(outline.item_id);
+        setSelectedReviewOutlineId(outline.id);
+        setCurrentViewMode("review");
+      }
+    }
+  }, [openItemCards, rawData, setSelectedReviewItemId, setSelectedReviewOutlineId, setCurrentViewMode]);
 
   return (
     <div className="whiteboard-workspace relative h-full min-h-0 w-full bg-[#fbfaf7]">
       <div className="whiteboard-flow-shell absolute inset-0">
-        <div className="absolute left-4 top-4 z-10 flex items-center gap-2 rounded-lg border border-[#d9d2c3] bg-[#fffdf9]/95 px-3 py-2 text-xs font-bold text-[#435047] shadow-sm backdrop-blur">
-          <MousePointer2 size={14} className="text-[#2f6f73]" />
-          单击查看详情 · 双击展开闪卡
+        <div className="absolute left-4 top-4 z-10 flex items-center gap-3 rounded-lg border border-[#d9d2c3] bg-[#fffdf9]/95 px-3 py-2 text-xs font-bold text-[#435047] shadow-sm backdrop-blur">
+          <div className="flex items-center gap-1.5 border-r border-[#d9d2c3] pr-2.5">
+            <MousePointer2 size={14} className="text-[#2f6f73]" />
+            <span>{t("whiteboard.hint")}</span>
+          </div>
+          
+          {/* Mode Switcher */}
+          <div className="flex items-center gap-0.5 rounded-md border border-[#d9d2c3] bg-white p-0.5 shadow-sm">
+            <button
+              className={`p-1 rounded transition-colors ${!isSelectionMode ? "bg-[#f3f8f6] text-[#2f6f73]" : "text-[#8a938c] hover:bg-[#f8f5ee]"}`}
+              onClick={() => setIsSelectionMode(false)}
+              title={t("whiteboard.panMode")}
+              type="button"
+            >
+              <Hand size={13} />
+            </button>
+            <button
+              className={`p-1 rounded transition-colors ${isSelectionMode ? "bg-[#f3f8f6] text-[#2f6f73]" : "text-[#8a938c] hover:bg-[#f8f5ee]"}`}
+              onClick={() => setIsSelectionMode(true)}
+              title={t("whiteboard.selectMode")}
+              type="button"
+            >
+              <BoxSelect size={13} />
+            </button>
+          </div>
+
           <button
-            className="ml-2 grid size-6 place-items-center rounded border border-[#e5ded1] text-[#2f6f73] hover:bg-[#f3f8f6]"
+            className="grid size-6 place-items-center rounded border border-[#e5ded1] text-[#2f6f73] hover:bg-[#f3f8f6]"
             onClick={() => void loadWhiteboardData()}
-            title="刷新白板"
+            title={t("whiteboard.refresh")}
             type="button"
           >
             <RefreshCw className={isRefreshing ? "animate-spin" : ""} size={13} />
           </button>
         </div>
         <div className="absolute bottom-5 left-4 z-10 rounded-lg border border-[#d9d2c3] bg-[#fffdf9]/95 p-3 text-[11px] font-bold text-[#647067] shadow-sm backdrop-blur">
-          <div className="mb-2 text-xs font-black text-[#23352d]">关系图例</div>
+          <div className="mb-2 text-xs font-black text-[#23352d]">{t("whiteboard.legend")}</div>
           <div className="space-y-1.5">
-            <LegendLine color="#8a938c" label="笔记 -> 大纲" />
-            <LegendLine color="#bc5f4d" label="大纲/复习 -> 日程" />
-            <LegendLine color="#2f6f73" label="任务 -> 日程 / 子任务" />
+            <LegendLine color="#8a938c" label={t("whiteboard.legend.noteOutline")} />
+            <LegendLine color="#bc5f4d" label={t("whiteboard.legend.reviewSchedule")} />
+            <LegendLine color="#2f6f73" label={t("whiteboard.legend.taskSchedule")} />
           </div>
         </div>
         <div className="absolute left-4 top-16 z-10 flex flex-wrap gap-1.5 rounded-lg border border-[#d9d2c3] bg-[#fffdf9]/95 p-2 text-[11px] font-black text-[#647067] shadow-sm backdrop-blur">
-          {(Object.keys(nodeKindLabels) as WhiteboardNodeKind[]).map((kind) => (
+          {(Object.keys(nodeKindLabelKeys) as WhiteboardNodeKind[]).map((kind) => (
             <button
               className={`rounded-md border px-2 py-1 transition ${
                 visibleKinds[kind]
@@ -315,7 +377,7 @@ export default function WhiteboardCanvas() {
               }}
               type="button"
             >
-              {nodeKindLabels[kind]}
+              {t(nodeKindLabelKeys[kind])}
             </button>
           ))}
         </div>
@@ -337,9 +399,14 @@ export default function WhiteboardCanvas() {
           elevateEdgesOnSelect={false}
           elevateNodesOnSelect={false}
           fitViewOptions={{ duration: 0, padding: 0.16 }}
+          minZoom={0.05}
+          maxZoom={8}
+          panOnDrag={isSelectionMode ? [1, 2] : true}
+          selectionOnDrag={isSelectionMode}
+          selectionMode={SelectionMode.Partial}
         >
-          <Background color="#d9d2c3" gap={18} />
-          <Controls />
+          <Background color="var(--chronos-border)" gap={18} />
+          <Controls position="bottom-right" />
         </ReactFlow>
       </div>
 
@@ -349,7 +416,7 @@ export default function WhiteboardCanvas() {
             <div className="mb-3 flex items-center justify-between gap-3">
               <h2 className="flex items-center gap-2 text-sm font-black">
                 <BookOpen size={16} className="text-[#2f6f73]" />
-                学习计划详情
+                {t("whiteboard.detail")}
               </h2>
               <button
                 className="grid size-7 place-items-center rounded-md text-[#8a938c] hover:bg-[#f8f5ee] hover:text-[#435047]"
@@ -365,37 +432,37 @@ export default function WhiteboardCanvas() {
             {selectedItem ? (
               <div className="space-y-4">
                 <section className="rounded-lg border border-[#e5ded1] bg-white p-3">
-              <p className="text-xs font-black text-[#8a938c]">笔记源</p>
+              <p className="text-xs font-black text-[#8a938c]">{t("whiteboard.noteSource")}</p>
               <h3 className="mt-1 line-clamp-2 text-base font-black">{selectedItem.title ?? selectedItem.id}</h3>
               <p className="mt-2 text-sm font-semibold leading-relaxed text-[#647067]">
                 <InlineMarkdown text={selectedItem.preview_text} />
               </p>
               <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] font-bold">
-                <span className="rounded bg-[#f8f5ee] px-2 py-1.5">卡片 {selectedItem.card_count ?? 0}</span>
-                <span className="rounded bg-[#f8f5ee] px-2 py-1.5">待复习 {selectedItem.due_count ?? 0}</span>
+                <span className="rounded bg-[#f8f5ee] px-2 py-1.5">{t("common.cards", { count: selectedItem.card_count ?? 0 })}</span>
+                <span className="rounded bg-[#f8f5ee] px-2 py-1.5">{t("common.due", { count: selectedItem.due_count ?? 0 })}</span>
               </div>
               <button
                 className="mt-3 h-9 w-full rounded-md bg-[#23352d] text-xs font-black text-white hover:bg-[#1a2922]"
                 onClick={() => void openItemCards(selectedItem)}
                 type="button"
               >
-                查看闪卡明细
+                {t("whiteboard.viewCards")}
               </button>
                 </section>
 
                 <section>
               <h3 className="mb-2 flex items-center gap-2 text-xs font-black text-[#647067]">
                 <CalendarClock size={14} />
-                关联日程
+                {t("whiteboard.relatedSchedules")}
               </h3>
               {selectedSchedules.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-[#cfc7b6] bg-[#fbfaf7] p-3 text-xs font-semibold text-[#8a938c]">
-                  还没有排入日历。可从时间块页左侧知识库拖入日程，白板会自动生成连接。
+                  {t("whiteboard.noSchedules")}
                 </div>
               ) : (
                 <div className="space-y-2">
                   {selectedSchedules.map((schedule) => (
-                    <ScheduleSummary key={schedule.id} schedule={schedule} />
+                    <ScheduleSummary key={schedule.id} schedule={schedule} t={t} />
                   ))}
                 </div>
               )}
@@ -403,11 +470,11 @@ export default function WhiteboardCanvas() {
               </div>
             ) : selectedSchedule ? (
               <section className="rounded-lg border border-[#e5ded1] bg-white p-3">
-            <p className="text-xs font-black text-[#8a938c]">时间块</p>
+            <p className="text-xs font-black text-[#8a938c]">{t("whiteboard.timeBlock")}</p>
             <h3 className="mt-1 text-base font-black">{selectedSchedule.title}</h3>
-            <p className="mt-2 text-xs font-semibold text-[#647067]">{formatScheduleTime(selectedSchedule)}</p>
+            <p className="mt-2 text-xs font-semibold text-[#647067]">{formatScheduleTime(selectedSchedule, t)}</p>
             <p className="mt-2 text-xs font-semibold text-[#647067]">
-              {selectedBindingLabel ?? "未绑定知识或任务"}
+              {selectedBindingLabel ?? t("whiteboard.unbound")}
             </p>
               </section>
             ) : null}
@@ -439,14 +506,14 @@ export default function WhiteboardCanvas() {
                 </div>
               ) : drilldownCards.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-[#cfc7b6] bg-[#fbfaf7] p-5 text-center text-sm font-semibold text-[#8a938c]">
-                  该笔记下暂无闪卡
+                  {t("whiteboard.noCards")}
                 </div>
               ) : (
                 drilldownCards.map((card, index) => (
                   <div className="whiteboard-drilldown-card rounded-lg border border-[#e5ded1] bg-[#fcfbf9] p-3" key={card.id}>
                     <div className="mb-2 flex items-center justify-between text-[10px] font-black text-[#8a938c]">
-                      <span>闪卡 #{index + 1}</span>
-                      <span>{card.reps} 次复习</span>
+                      <span>{t("whiteboard.flashcardIndex", { index: index + 1 })}</span>
+                      <span>{t("whiteboard.reviewReps", { count: card.reps })}</span>
                     </div>
                     <div className="grid gap-2 text-xs md:grid-cols-2">
                       <p className="rounded bg-white p-2 font-bold leading-relaxed">{card.front}</p>
@@ -463,9 +530,9 @@ export default function WhiteboardCanvas() {
   );
 }
 
-function buildLearningPlanGraph(data: WhiteboardData) {
+function buildLearningPlanGraph(data: WhiteboardData, t: (key: string, params?: Record<string, string | number>) => string) {
   const nextNodes: Node[] = [];
-  const nextEdges: Edge[] = [];
+  const nextEdges: any[] = [];
   const itemIds = new Set(data.items.map((item) => item.id));
   const outlineIds = new Set(data.outlines.map((outline) => outline.id));
   const taskIds = new Set(data.tasks.map((task) => task.id));
@@ -478,7 +545,7 @@ function buildLearningPlanGraph(data: WhiteboardData) {
           type: "noteNode",
           position: { x: 120, y: 120 },
           data: {
-            label: "暂无学习计划。请先同步 notebook，或从知识库拖入日历。",
+            label: t("whiteboard.empty"),
             cardCount: 0,
             dueCount: 0,
           },
@@ -488,67 +555,118 @@ function buildLearningPlanGraph(data: WhiteboardData) {
     };
   }
 
-  data.items.forEach((item, index) => {
+
+
+  // Group outlines by item_id to prevent overlaps and lay them out relative to parent items
+  const outlinesByItem = new Map<string, NotebookOutlineNode[]>();
+  data.outlines
+    .filter((outline) => outline.level <= 2)
+    .forEach((outline) => {
+      const list = outlinesByItem.get(outline.item_id) ?? [];
+      list.push(outline);
+      outlinesByItem.set(outline.item_id, list);
+    });
+
+  outlinesByItem.forEach((list) => {
+    list.sort((a, b) => a.sort_order - b.sort_order);
+  });
+
+  let currentY = 120;
+
+  data.items.forEach((item) => {
+    const itemOutlines = outlinesByItem.get(item.id) ?? [];
+    const itemX = item.x ?? 80;
+    const itemY = item.y ?? currentY;
+
     const isScheduled = data.schedules.some((schedule) =>
       schedule.item_id === item.id || (schedule.knowledge_ref_type === "item" && schedule.knowledge_ref_id === item.id),
     );
+
     nextNodes.push({
       id: `item-${item.id}`,
       type: "noteNode",
       position: {
-        x: item.x ?? 80,
-        y: item.y ?? index * 155 + (isScheduled ? 40 : 280),
+        x: itemX,
+        y: itemY,
       },
       data: {
         label: item.title ?? item.id,
-        subtitle: isScheduled ? "已排入学习计划" : "未安排",
+        subtitle: isScheduled ? t("whiteboard.scheduled") : t("whiteboard.unscheduled"),
         nodeKind: "item",
         cardCount: item.card_count ?? 0,
         dueCount: item.due_count ?? 0,
         hasManualPosition: item.x !== undefined && item.y !== undefined,
       },
     });
-  });
 
-  data.outlines
-    .filter((outline) => outline.level <= 2)
-    .forEach((outline, index) => {
+    // Detect if stored coordinates are overlapping or too tight
+    let useAutolayoutForOutlines = false;
+    let prevY = -99999;
+    for (const outline of itemOutlines) {
+      if (outline.y === null || outline.y === undefined) {
+        useAutolayoutForOutlines = true;
+        break;
+      }
+      if (outline.y - prevY < 240) {
+        useAutolayoutForOutlines = true;
+        break;
+      }
+      prevY = outline.y;
+    }
+
+    itemOutlines.forEach((outline, outlineIndex) => {
+      let outlineX = outline.x;
+      let outlineY = outline.y;
+
+      if (useAutolayoutForOutlines || outlineX === null || outlineX === undefined || outlineY === null || outlineY === undefined) {
+        outlineX = itemX + 320;
+        outlineY = itemY + outlineIndex * 260;
+      }
+
       nextNodes.push({
         id: `outline-${outline.id}`,
         type: "noteNode",
         position: {
-          x: outline.x ?? 280,
-          y: outline.y ?? index * 125 + 120,
+          x: outlineX,
+          y: outlineY,
         },
         data: {
           label: outline.title,
-          subtitle: `H${outline.level} 大纲`,
+          subtitle: t("whiteboard.outlineSubtitle", { level: outline.level }),
           nodeKind: "outline",
           cardCount: outline.card_count ?? 0,
           dueCount: outline.due_count ?? 0,
-          hasManualPosition: outline.x !== undefined && outline.y !== undefined,
+          hasManualPosition: !useAutolayoutForOutlines && outline.x !== undefined && outline.y !== undefined,
         },
       });
+
       nextEdges.push({
         id: `system-item-${outline.item_id}-outline-${outline.id}`,
         source: `item-${outline.item_id}`,
         target: `outline-${outline.id}`,
         data: { persisted: false },
+        type: "smoothstep",
+        pathOptions: { borderRadius: 12 },
         style: { stroke: "#8a938c", strokeWidth: 1.5, opacity: 0.48 },
       });
     });
+
+    // Advance dynamic layout cursor
+    const outlinesHeight = Math.max(1, itemOutlines.length) * 260;
+    currentY = itemY + outlinesHeight + 80;
+  });
 
   data.tasks.forEach((task, index) => {
     nextNodes.push({
       id: `task-${task.id}`,
       type: "scheduleNode",
       position: {
-        x: task.parent_id ? 1010 : 780,
-        y: index * 120 + 80,
+        x: task.parent_id ? 1280 : 980,
+        y: index * 200 + 80,
       },
       data: {
         label: task.title,
-        subtitle: `任务进度 ${task.progress}%`,
+        subtitle: t("whiteboard.taskProgress", { progress: task.progress }),
         nodeKind: "task",
         progress: task.progress,
         completedSubtasks: task.completed_subtasks,
@@ -563,7 +681,10 @@ function buildLearningPlanGraph(data: WhiteboardData) {
         source: `task-${task.parent_id}`,
         target: `task-${task.id}`,
         data: { persisted: false },
-        style: { stroke: "#2f6f73", strokeWidth: 1.5, opacity: 0.56 },
+        type: "smoothstep",
+        pathOptions: { borderRadius: 12 },
+        animated: task.status !== "completed",
+        style: { stroke: "var(--chronos-accent)", strokeWidth: 1.5, opacity: 0.56 },
       });
     }
   });
@@ -576,14 +697,14 @@ function buildLearningPlanGraph(data: WhiteboardData) {
       id: `schedule-${schedule.id}`,
       type: "scheduleNode",
       position: {
-        x: schedule.x ?? (linkedItem || linkedOutline ? 520 : linkedTask ? 1040 : 720),
-        y: schedule.y ?? index * 145 + 60,
+        x: schedule.x ?? (linkedItem || linkedOutline ? 680 : linkedTask ? 1280 : 980),
+        y: schedule.y ?? index * 200 + 60,
       },
       data: {
         label: schedule.title,
         nodeKind: "schedule",
         scheduleType: schedule.type,
-        subtitle: formatScheduleTime(schedule),
+        subtitle: formatScheduleTime(schedule, t),
         status: schedule.status,
         hasManualPosition: schedule.x !== undefined && schedule.y !== undefined,
       },
@@ -595,7 +716,10 @@ function buildLearningPlanGraph(data: WhiteboardData) {
         source: `item-${schedule.item_id}`,
         target: `schedule-${schedule.id}`,
         data: { persisted: false },
-        style: { stroke: schedule.type === "srs_review" ? "#bc5f4d" : "#2f6f73", strokeWidth: 2, opacity: 0.72 },
+        type: "smoothstep",
+        pathOptions: { borderRadius: 12 },
+        animated: schedule.status !== "completed",
+        style: { stroke: schedule.type === "srs_review" ? "var(--chronos-warn)" : "var(--chronos-accent)", strokeWidth: 2, opacity: 0.72 },
       });
     }
     if (linkedOutline && schedule.knowledge_ref_id) {
@@ -604,7 +728,10 @@ function buildLearningPlanGraph(data: WhiteboardData) {
         source: `outline-${schedule.knowledge_ref_id}`,
         target: `schedule-${schedule.id}`,
         data: { persisted: false },
-        style: { stroke: "#bc5f4d", strokeWidth: 2, opacity: 0.72 },
+        type: "smoothstep",
+        pathOptions: { borderRadius: 12 },
+        animated: schedule.status !== "completed",
+        style: { stroke: "var(--chronos-warn)", strokeWidth: 2, opacity: 0.72 },
       });
     }
     if (linkedTask && schedule.task_id) {
@@ -613,7 +740,10 @@ function buildLearningPlanGraph(data: WhiteboardData) {
         source: `task-${schedule.task_id}`,
         target: `schedule-${schedule.id}`,
         data: { persisted: false },
-        style: { stroke: "#2f6f73", strokeWidth: 2, opacity: 0.72 },
+        type: "smoothstep",
+        pathOptions: { borderRadius: 12 },
+        animated: schedule.status !== "completed",
+        style: { stroke: "var(--chronos-accent)", strokeWidth: 2, opacity: 0.72 },
       });
     }
   });
@@ -624,14 +754,16 @@ function buildLearningPlanGraph(data: WhiteboardData) {
       source: edge.source,
       target: edge.target,
       data: { persisted: true },
-      style: { stroke: "#647067", strokeWidth: 2 },
+      type: "smoothstep",
+      pathOptions: { borderRadius: 12 },
+      style: { stroke: "var(--chronos-muted)", strokeWidth: 2 },
     });
   });
 
-  return { nextNodes, nextEdges };
+  return { nextNodes, nextEdges: nextEdges as Edge[] };
 }
 
-function ScheduleSummary({ schedule }: { schedule: WhiteboardSchedule }) {
+function ScheduleSummary({ schedule, t }: { schedule: WhiteboardSchedule; t: (key: string, params?: Record<string, string | number>) => string }) {
   return (
     <div className="rounded-lg border border-[#e5ded1] bg-white p-3">
       <div className="flex items-center justify-between gap-2">
@@ -640,7 +772,7 @@ function ScheduleSummary({ schedule }: { schedule: WhiteboardSchedule }) {
           <CheckCircle size={14} className="shrink-0 text-[#137333]" />
         ) : null}
       </div>
-      <p className="mt-2 text-[11px] font-semibold text-[#647067]">{formatScheduleTime(schedule)}</p>
+      <p className="mt-2 text-[11px] font-semibold text-[#647067]">{formatScheduleTime(schedule, t)}</p>
     </div>
   );
 }
@@ -668,8 +800,8 @@ function collectDescendantIds(
   });
 }
 
-function formatScheduleTime(schedule: WhiteboardSchedule) {
-  if (!schedule.start_time || !schedule.end_time) return "未安排时间";
+function formatScheduleTime(schedule: WhiteboardSchedule, t?: (key: string, params?: Record<string, string | number>) => string) {
+  if (!schedule.start_time || !schedule.end_time) return t ? t("whiteboard.unscheduledTime") : translate("zh-CN", "whiteboard.unscheduledTime");
   const start = new Date(schedule.start_time);
   const end = new Date(schedule.end_time);
   return `${start.getMonth() + 1}/${start.getDate()} ${pad(start.getHours())}:${pad(start.getMinutes())}-${pad(end.getHours())}:${pad(end.getMinutes())}`;

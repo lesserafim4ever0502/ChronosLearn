@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play, Waves, X } from "lucide-react";
 import { Schedule } from "../utils/tauriBridge";
 import { useChronosStore } from "../store/useChronosStore";
+import { translate } from "../i18n";
+import { useSettingsStore } from "../store/useSettingsStore";
 
 const focusSeconds = 25 * 60;
 
@@ -13,6 +15,8 @@ export default function FocusTimer({
   onClose: () => void;
 }) {
   const { saveSchedule } = useChronosStore();
+  const language = useSettingsStore((state) => state.language);
+  const t = (key: string, params?: Record<string, string | number>) => translate(language, key, params);
 
   // Capture the initial focus duration when the component mounts
   const startFocusDurationRef = useRef(schedule.focus_duration);
@@ -143,7 +147,7 @@ export default function FocusTimer({
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-[#101410]/95 px-5 text-white">
       <button
-        aria-label="关闭"
+        aria-label={t("common.close")}
         className="absolute right-5 top-5 grid size-10 place-items-center rounded-md border border-white/20 text-white/80 hover:bg-white/10 transition"
         onClick={handleClose}
         type="button"
@@ -153,7 +157,7 @@ export default function FocusTimer({
 
       <section className="w-full max-w-md text-center">
         <p className="mb-3 text-sm uppercase tracking-[0.24em] text-white/55">
-          Focus Session
+          {t("focus.title")}
         </p>
         <h2 className="mb-8 text-xl font-semibold text-white/90">{schedule.title}</h2>
         <div className={`mx-auto grid size-64 place-items-center rounded-full border border-white/20 bg-white/[0.03] transition-all duration-500 ${isRunning ? "timer-running" : "shadow-[inset_0_0_60px_rgba(255,255,255,0.05)]"}`}>
@@ -167,23 +171,23 @@ export default function FocusTimer({
             type="button"
           >
             {isRunning ? <Pause size={16} /> : <Play size={16} />}
-            {isRunning ? "暂停" : "继续"}
+            {isRunning ? t("focus.pause") : t("focus.resume")}
           </button>
           <select
             className="rounded-md border border-white/20 bg-[#1d241f] px-3 py-2 text-sm text-white hover:border-white/40 focus:outline-none transition"
             onChange={(event) => setSound(event.target.value as typeof sound)}
             value={sound}
           >
-            <option value="none">无白噪音</option>
-            <option value="waves">海浪</option>
-            <option value="rain">雨声</option>
-            <option value="forest">森林</option>
+            <option value="none">{t("focus.sound.none")}</option>
+            <option value="waves">{t("focus.sound.waves")}</option>
+            <option value="rain">{t("focus.sound.rain")}</option>
+            <option value="forest">{t("focus.sound.forest")}</option>
           </select>
         </div>
 
         <div className="mt-5 inline-flex items-center gap-2 text-sm text-white/55">
           <Waves size={15} />
-          Audio 会在退出时显式释放。
+          {t("focus.audioRelease")}
         </div>
         <audio ref={audioRef} />
       </section>

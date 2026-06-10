@@ -2,9 +2,26 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/icon.png" />
+    <link rel="icon" type="image/png" href="/src/assets/icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ChronosLearn</title>
+    <script>
+      (function() {
+        try {
+          var settings = JSON.parse(localStorage.getItem("chronoslearn.settings"));
+          if (settings && settings.state) {
+            var theme = settings.state.theme || "system";
+            if (theme === "system") {
+              theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+            }
+            document.documentElement.setAttribute("data-theme", theme);
+            if (settings.state.compactMode) {
+              document.documentElement.setAttribute("data-compact", "true");
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
 
   <body>

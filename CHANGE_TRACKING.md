@@ -1,5 +1,100 @@
 # Change Tracking
 
+Timestamp: 2026-06-07 15:08:00 CST (UTC+08:00)
+
+Realtime source checked: workspace local system time.
+
+## Metrics Only
+
+- `src/App.css`: L37 (+1 -1); L294-310 (+76 -24); L451-454 (+14 -4).
+- `src/components/WhiteboardCustomNodes.tsx`: L61-62 (+2 -2); L126-127 (+2 -2).
+- `src/components/WhiteboardCanvas.tsx`: L17 (+1 -1); L255-263 (+9 -9); L558-609 (+103 -52); L599-697 (+114 -99).
+- `CHANGELOG.md`: L11-16 (+8 -0).
+- `CHANGE_TRACKING.md`: L1-14 -> L1-20 (+6 -0).
+
+---
+
+Timestamp: 2026-06-07 14:55:00 CST (UTC+08:00)
+
+---
+
+Timestamp: 2026-06-07 14:52:00 CST (UTC+08:00)
+
+Realtime source checked: workspace local system time.
+
+## Metrics Only
+
+- `index.html`: L7-8 -> L7-25 (+18 -1).
+- `src/App.css`: L28-43 -> L28-43 (+15 -15).
+- `CHANGELOG.md`: L11-12 -> L11-18 (+7 -0).
+- `CHANGE_TRACKING.md`: L1-14 -> L1-25 (+11 -0).
+
+---
+
+Timestamp: 2026-06-07 14:48:00 CST (UTC+08:00)
+
+Realtime source checked: workspace local system time.
+
+## Metrics Only
+
+- `src/components/CardReviewSession.tsx`: L1-42 -> L1-45 (+6 -3); L53-89 -> L53-123 (+72 -38); L178-187 -> L212-244 (+32 -9); L301-369 -> L358-468 (+179 -69).
+- `src/components/WhiteboardCanvas.tsx`: L1-14 -> L1-15 (+1 -0); L404-408 -> L405-406 (+1 -1).
+- `src/i18n/index.ts`: L119-122 -> L119-123 (+1 -0); L416-419 -> L418-420 (+1 -0).
+- `src/App.tsx`: L20-25 -> L20-24 (+0 -1).
+- `CHANGELOG.md`: L1-30 -> L1-40 (+10 -0); L45-55 -> L55-65 (+10 -0).
+- `CHANGE_TRACKING.md`: L1-13 -> L1-25 (+12 -0).
+
+---
+
+Timestamp: 2026-06-07 13:05:00 CST (UTC+08:00)
+
+Realtime source checked: workspace local system time.
+
+## Metrics Only
+
+- `src/App.tsx`: L423-475 -> L423-475, +17 -13; L544-565 -> L544-569, +10 -8.
+- `CHANGELOG.md`: L1-300 -> L1-303, +3 -0.
+- `CHANGE_TRACKING.md`: L1-585 -> L1-595, +10 -0.
+
+---
+
+Timestamp: 2026-06-07 12:37:00 CST (UTC+08:00)
+
+Realtime source checked: workspace local system time.
+
+## Metrics Only
+
+- `src/components/SettingsPanel.tsx`: L1-246 -> L1-286, +52 -12.
+- `src/components/CalendarGrid.tsx`: L3267-3390 -> L3267-3402, +135 -123.
+- `src/App.css`: L1-599 -> L1-865, +266 -0.
+- `CHANGELOG.md`: L1-275 -> L1-300, +25 -0.
+- `CHANGE_TRACKING.md`: L1-575 -> L1-585, +10 -0.
+
+---
+
+Timestamp: 2026-06-06 18:51:56 CST (UTC+08:00)
+
+Realtime source checked: web search for China Standard Time / UTC+08:00, cross-checked with current workspace timezone.
+
+## Metrics Only
+
+- `src/App.css`: L1-316 -> L1-344, +34 -0.
+- `src/App.tsx`: L1-601 -> L1-628, +40 -5.
+- `src/components/CalendarGrid.tsx`: L1-3290 -> L1-3351, +197 -134.
+- `src/components/CardReviewSession.tsx`: L1-414 -> L1-418, +49 -45.
+- `src/components/FocusTimer.tsx`: L1-164 -> L1-168, +12 -8.
+- `src/components/InlineMarkdown.tsx`: L1-54 -> L1-57, +5 -2.
+- `src/components/SettingsPanel.tsx`: L1-232 -> L1-251, +32 -12.
+- `src/components/WhiteboardCanvas.tsx`: L1-634 -> L1-638, +48 -44.
+- `src/components/WhiteboardCustomNodes.tsx`: L1-119 -> L1-125, +16 -9.
+- `src/i18n/index.ts`: L1-163 -> L1-601, +442 -4.
+- `src/store/useChronosStore.ts`: L1-323 -> L1-323, +3 -3.
+- `src/store/useSettingsStore.ts`: L1-50 -> L1-59, +18 -8.
+- `CHANGELOG.md`: L1-256 -> L1-272, +16 -0.
+- `CHANGE_TRACKING.md`: L1-408 -> L1-426, +23 -0.
+
+---
+
 Timestamp: 2026-06-05 23:31:31 CST (UTC+08:00)
 
 Realtime source checked: web search for China Standard Time / UTC+08:00, cross-checked with local system time.

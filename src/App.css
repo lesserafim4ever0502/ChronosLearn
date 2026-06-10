@@ -26,18 +26,18 @@
 }
 
 :root[data-theme="dark"] {
-  --chronos-bg: #141915;
-  --chronos-surface: #1b211d;
-  --chronos-panel: #202720;
-  --chronos-border: #344038;
-  --chronos-text: #edf1ea;
-  --chronos-text-soft: #d5ded4;
-  --chronos-muted: #9aa79d;
-  --chronos-strong: #dce9de;
-  --chronos-hover: #2b342e;
-  --chronos-accent: #6fb7aa;
-  --chronos-accent-soft: rgba(111, 183, 170, 0.14);
-  --chronos-warn: #d98a72;
+  --chronos-bg: #111613;
+  --chronos-surface: #171d19;
+  --chronos-panel: #1d2520;
+  --chronos-border: #38463e;
+  --chronos-text: #f5f7f4;
+  --chronos-text-soft: #dce4dd;
+  --chronos-muted: #a3b2a7;
+  --chronos-strong: #f0f5f1;
+  --chronos-hover: #2e3d33;
+  --chronos-accent: #78c0b3;
+  --chronos-accent-soft: rgba(120, 192, 179, 0.16);
+  --chronos-warn: #e0947d;
   color: var(--chronos-text);
   background: var(--chronos-bg);
 }
@@ -290,22 +290,86 @@ button {
   -webkit-user-select: none;
   will-change: transform;
 }
-
 .react-flow__node {
   border-radius: 8px;
   border: 1px solid rgba(44, 61, 54, 0.18);
   box-shadow: none;
   font-size: 12px;
-  contain: layout paint;
+  contain: layout;
+  overflow: visible !important;
 }
 
 .react-flow__edge-path {
   vector-effect: non-scaling-stroke;
 }
 
+/* Premium Concept Whiteboard Node Card Styling (Project Graph style) */
 .whiteboard-node-card {
-  contain: layout paint;
+  contain: layout;
   transform: translate3d(0, 0, 0);
+  border-radius: 14px !important;
+  box-shadow: 0 4px 24px rgba(23, 32, 27, 0.04), 0 1px 3px rgba(23, 32, 27, 0.02) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1), transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.whiteboard-node-card:hover {
+  transform: translateY(-3px) translate3d(0, 0, 0) !important;
+  box-shadow: 0 12px 30px rgba(23, 32, 27, 0.08), 0 2px 8px rgba(23, 32, 27, 0.04) !important;
+  border-color: var(--chronos-accent) !important;
+}
+
+/* React Flow node selected state styling */
+.react-flow__node.selected .whiteboard-node-card {
+  border-color: var(--chronos-accent) !important;
+  box-shadow: 0 0 0 1px var(--chronos-accent), 0 14px 35px rgba(47, 111, 115, 0.16) !important;
+}
+
+/* Premium Handle Styling (Project Graph style) */
+.whiteboard-handle {
+  width: 8px !important;
+  height: 8px !important;
+  border: 2px solid var(--chronos-surface) !important;
+  background-color: var(--chronos-muted) !important;
+  border-radius: 50% !important;
+  transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease !important;
+}
+
+.whiteboard-handle.srs {
+  background-color: var(--chronos-warn) !important;
+}
+
+.whiteboard-handle.task {
+  background-color: var(--chronos-accent) !important;
+}
+
+.whiteboard-handle:hover {
+  transform: scale(1.4) !important;
+  background-color: var(--chronos-accent) !important;
+  border-color: var(--chronos-surface) !important;
+}
+
+/* Selected node handles highlight */
+.react-flow__node.selected .whiteboard-handle {
+  background-color: var(--chronos-accent) !important;
+  transform: scale(1.1);
+}
+
+/* Dark mode overrides for premium node cards */
+:root[data-theme="dark"] .whiteboard-node-card {
+  background-color: rgba(23, 29, 25, 0.85) !important; /* semi-transparent glass surface */
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.05) !important;
+}
+
+:root[data-theme="dark"] .whiteboard-node-card:hover {
+  border-color: var(--chronos-accent) !important;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45), 0 0 15px rgba(120, 192, 179, 0.25), inset 0 1px 1px rgba(255, 255, 255, 0.08) !important;
+}
+
+:root[data-theme="dark"] .react-flow__node.selected .whiteboard-node-card {
+  border-color: var(--chronos-accent) !important;
+  box-shadow: 0 0 0 1px var(--chronos-accent), 0 12px 36px rgba(0, 0, 0, 0.5), 0 0 20px rgba(120, 192, 179, 0.3) !important;
 }
 
 @keyframes timerGlow {
@@ -367,3 +431,508 @@ button {
 .animate-tooltip {
   animation: tooltipFadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+/* ==========================================================================
+   Dark Mode Deep Integration / 深色模式深度适配
+   ========================================================================== */
+:root[data-theme="dark"] {
+  --grid-line-color: var(--chronos-border);
+}
+
+:root[data-theme="dark"] * {
+  scrollbar-color: rgba(111, 183, 170, 0.14) transparent;
+}
+
+/* React Flow Attribution Cleanup */
+.react-flow__attribution {
+  display: none !important;
+}
+
+/* 1. Global View Adapters */
+:root[data-theme="dark"] .workspace-view-calendar,
+:root[data-theme="dark"] .workspace-view-review,
+:root[data-theme="dark"] .workspace-view-whiteboard {
+  background-color: var(--chronos-bg) !important;
+  color: var(--chronos-text) !important;
+}
+
+/* 2. Calendar View Specifics */
+:root[data-theme="dark"] .workspace-view-calendar section,
+:root[data-theme="dark"] .workspace-view-calendar aside,
+:root[data-theme="dark"] .workspace-view-calendar select,
+:root[data-theme="dark"] .workspace-view-calendar input {
+  background-color: var(--chronos-surface) !important;
+  border-color: var(--chronos-border) !important;
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar header,
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#f8f5ee\],
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fbfaf7\] {
+  background-color: var(--chronos-panel) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .bg-white,
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fffdf9\],
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fffdf9\]\/50,
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fffdf9\]\/20,
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fffdf9\]\/95,
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fffdf9\]\/85,
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fbfaf7\]\/85,
+:root[data-theme="dark"] .workspace-view-calendar .mobile-drawer-panel {
+  background-color: var(--chronos-surface) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#23352d\]\/\[0\.02\],
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#23352d\]\/5 {
+  background-color: rgba(220, 233, 222, 0.05) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .text-\[\#17201b\],
+:root[data-theme="dark"] .workspace-view-calendar .text-\[\#23352d\] {
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .text-\[\#435047\],
+:root[data-theme="dark"] .workspace-view-calendar .text-\[\#647067\],
+:root[data-theme="dark"] .workspace-view-calendar .text-\[\#8a938c\] {
+  color: var(--chronos-text-soft) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .border-\[\#d9d2c3\],
+:root[data-theme="dark"] .workspace-view-calendar .border-\[\#cfc7b6\],
+:root[data-theme="dark"] .workspace-view-calendar .border-\[\#cfc7b6\]\/70,
+:root[data-theme="dark"] .workspace-view-calendar .border-\[\#cfc7b6\]\/50,
+:root[data-theme="dark"] .workspace-view-calendar .border-\[\#e5ded1\] {
+  border-color: var(--chronos-border) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#cfc7b6\],
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#cfc7b6\]\/50 {
+  background-color: var(--chronos-border) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .hover\:bg-\[\#eee8dc\]:hover,
+:root[data-theme="dark"] .workspace-view-calendar .hover\:bg-\[\#eee8dc\]\/60:hover,
+:root[data-theme="dark"] .hover\:bg-\[\#eee8dc\]:hover,
+:root[data-theme="dark"] .hover\:bg-\[\#eee8dc\]\/60:hover {
+  background-color: var(--chronos-hover) !important;
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .bg-\[\#23352d\] {
+  background-color: var(--chronos-strong) !important;
+  color: var(--chronos-surface) !important;
+}
+
+:root[data-theme="dark"] .bg-\[\#23352d\]:hover,
+:root[data-theme="dark"] .hover\:bg-\[\#1a2922\]:hover {
+  background-color: var(--chronos-text-soft) !important;
+  color: var(--chronos-surface) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fffdfa\] {
+  background-color: var(--chronos-panel) !important;
+}
+
+/* Month View Calendar Badges/Track Overrides */
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#edf2ef\] {
+  background-color: var(--chronos-panel) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#edf6f3\] {
+  background-color: rgba(111, 183, 170, 0.12) !important;
+  color: var(--chronos-accent) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fdf0ed\] {
+  background-color: rgba(217, 138, 114, 0.12) !important;
+  color: var(--chronos-warn) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-calendar .bg-\[\#fff4df\] {
+  background-color: rgba(217, 119, 6, 0.12) !important;
+  color: #d97706 !important;
+}
+
+/* 3. Review View Specifics */
+:root[data-theme="dark"] .workspace-view-review section,
+:root[data-theme="dark"] .workspace-view-review aside,
+:root[data-theme="dark"] .workspace-view-review div,
+:root[data-theme="dark"] .workspace-view-review select,
+:root[data-theme="dark"] .workspace-view-review input,
+:root[data-theme="dark"] .workspace-view-review textarea {
+  background-color: var(--chronos-surface) !important;
+  border-color: var(--chronos-border) !important;
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-review .bg-white,
+:root[data-theme="dark"] .workspace-view-review .bg-\[\#fffdf9\],
+:root[data-theme="dark"] .workspace-view-review .bg-\[\#fbfaf7\] {
+  background-color: var(--chronos-surface) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-review .bg-\[\#fffaf5\],
+:root[data-theme="dark"] .workspace-view-review .bg-\[\#f8f5ee\] {
+  background-color: var(--chronos-panel) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-review .bg-\[\#f8f5ee\]\/60 {
+  background-color: rgba(32, 39, 32, 0.6) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-review .text-\[\#17201b\],
+:root[data-theme="dark"] .workspace-view-review .text-\[\#23352d\] {
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-review .text-\[\#435047\],
+:root[data-theme="dark"] .workspace-view-review .text-\[\#647067\],
+:root[data-theme="dark"] .workspace-view-review .text-\[\#8a938c\] {
+  color: var(--chronos-text-soft) !important;
+}
+
+/* Review Sidebar Card Buttons */
+:root[data-theme="dark"] .workspace-view-review .review-card-button {
+  background-color: var(--chronos-surface) !important;
+  border-color: var(--chronos-border) !important;
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-review .review-card-button.bg-\[\#edf6f3\] {
+  background-color: var(--chronos-accent-soft) !important;
+  border-color: var(--chronos-accent) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-review .review-card-button .bg-\[\#fffaf5\] {
+  background-color: var(--chronos-panel) !important;
+  color: var(--chronos-warn) !important;
+}
+
+/* 4. Whiteboard View Specifics */
+:root[data-theme="dark"] .workspace-view-whiteboard .whiteboard-workspace,
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#fbfaf7\] {
+  background-color: var(--chronos-bg) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-white,
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#fffdf9\],
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#fffdf9\]\/95,
+:root[data-theme="dark"] .workspace-view-whiteboard .whiteboard-node-card,
+:root[data-theme="dark"] .workspace-view-whiteboard .whiteboard-detail-float,
+:root[data-theme="dark"] .workspace-view-whiteboard .whiteboard-drilldown-card {
+  background-color: var(--chronos-surface) !important;
+  border-color: var(--chronos-border) !important;
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#f8f5ee\],
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#fffaf5\],
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#eee8dc\] {
+  background-color: var(--chronos-panel) !important;
+  color: var(--chronos-text-soft) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-whiteboard .text-\[\#23352d\],
+:root[data-theme="dark"] .workspace-view-whiteboard .text-\[\#5a483e\],
+:root[data-theme="dark"] .workspace-view-whiteboard .text-\[\#5c2a1e\],
+:root[data-theme="dark"] .workspace-view-whiteboard .text-\[\#1f3730\] {
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-whiteboard .text-\[\#435047\],
+:root[data-theme="dark"] .workspace-view-whiteboard .text-\[\#647067\],
+:root[data-theme="dark"] .workspace-view-whiteboard .text-\[\#8a938c\] {
+  color: var(--chronos-text-soft) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-whiteboard .border-\[\#d9d2c3\],
+:root[data-theme="dark"] .workspace-view-whiteboard .border-\[\#cfc7b6\],
+:root[data-theme="dark"] .workspace-view-whiteboard .border-\[\#e5ded1\] {
+  border-color: var(--chronos-border) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#fdf5f3\] {
+  background-color: rgba(217, 138, 114, 0.15) !important;
+  color: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-view-whiteboard .bg-\[\#f3f8f6\] {
+  background-color: rgba(111, 183, 170, 0.15) !important;
+  color: var(--chronos-text) !important;
+}
+
+/* React Flow Controls Dark Mode Overrides */
+:root[data-theme="dark"] .react-flow__controls button {
+  background-color: var(--chronos-surface) !important;
+  border-color: var(--chronos-border) !important;
+  color: var(--chronos-text) !important;
+  fill: var(--chronos-text) !important;
+}
+
+:root[data-theme="dark"] .react-flow__controls button svg {
+  fill: var(--chronos-text) !important;
+}
+
+/* --- Month Planning View Modern Styles --- */
+.month-planning-container {
+  min-height: 0;
+  flex: 1 1 0%;
+  overflow-y: auto;
+  border-radius: 12px;
+  border: 1px solid var(--chronos-border);
+  background-color: var(--chronos-surface);
+  padding: 20px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.02);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.month-planning-title {
+  font-size: 1.125rem;
+  font-weight: 900;
+  color: var(--chronos-strong);
+  letter-spacing: -0.01em;
+}
+
+.month-planning-subtitle {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--chronos-muted);
+}
+
+.month-planning-legend {
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--chronos-muted);
+}
+
+.month-planning-stat-card {
+  border-radius: 10px;
+  border: 1px solid var(--chronos-border);
+  background: linear-gradient(135deg, var(--chronos-panel), var(--chronos-surface));
+  padding: 12px 14px;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.month-planning-stat-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--chronos-accent);
+  box-shadow: 0 4px 12px rgba(47, 111, 115, 0.08);
+}
+
+:root[data-theme="dark"] .month-planning-stat-card:hover {
+  box-shadow: 0 4px 12px rgba(111, 183, 170, 0.12);
+}
+
+.month-planning-stat-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background-color: var(--chronos-accent-soft);
+}
+
+.month-planning-weekday-header {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-radius: 8px 8px 0 0;
+  border: 1px solid var(--chronos-border);
+  border-bottom: none;
+  background-color: var(--chronos-panel);
+  overflow: hidden;
+}
+
+.month-planning-weekday-cell {
+  border-right: 1px solid var(--chronos-border);
+  padding: 10px 4px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--chronos-muted);
+}
+
+.month-planning-weekday-cell:last-child {
+  border-right: none;
+}
+
+.month-planning-days-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-radius: 0 0 8px 8px;
+  border: 1px solid var(--chronos-border);
+  background-color: var(--chronos-surface);
+  overflow: hidden;
+}
+
+.month-planning-day-cell {
+  min-height: 108px;
+  border-right: 1px solid var(--chronos-border);
+  border-bottom: 1px solid var(--chronos-border);
+  padding: 10px;
+  background-color: var(--chronos-surface);
+  transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  position: relative;
+}
+
+.month-planning-day-cell:nth-child(7n) {
+  border-right: none;
+}
+
+.month-planning-day-cell:nth-last-child(-n+7) {
+  border-bottom: none;
+}
+
+.month-planning-day-cell:hover {
+  background-color: var(--chronos-hover);
+  z-index: 10;
+}
+
+.month-planning-day-cell.outside-month {
+  background-color: var(--chronos-bg);
+  opacity: 0.45;
+}
+
+.month-planning-day-cell.today {
+  z-index: 20;
+  box-shadow: inset 0 0 0 2px var(--chronos-accent), 0 0 12px rgba(47, 111, 115, 0.15);
+}
+
+:root[data-theme="dark"] .month-planning-day-cell.today {
+  box-shadow: inset 0 0 0 2px var(--chronos-accent), 0 0 16px rgba(111, 183, 170, 0.2);
+}
+
+.month-planning-day-num {
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--chronos-text);
+  font-family: monospace, sans-serif;
+}
+
+.month-planning-today-badge {
+  border-radius: 4px;
+  background-color: var(--chronos-accent);
+  padding: 2px 6px;
+  font-size: 9px;
+  font-weight: 900;
+  color: var(--chronos-surface);
+}
+
+.month-planning-progress-track {
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--chronos-border);
+  opacity: 0.7;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.month-planning-progress-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background-color: var(--chronos-accent);
+  background-image: linear-gradient(90deg, var(--chronos-accent), color-mix(in srgb, var(--chronos-accent) 70%, white));
+}
+
+:root[data-theme="dark"] .month-planning-progress-fill {
+  background-image: linear-gradient(90deg, var(--chronos-accent), color-mix(in srgb, var(--chronos-accent) 70%, black));
+}
+
+.month-planning-badge-row {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.month-planning-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 2px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.month-planning-badge.focus {
+  background-color: var(--chronos-accent-soft);
+  color: var(--chronos-accent);
+}
+
+.month-planning-badge.cards {
+  background-color: color-mix(in srgb, var(--chronos-warn) 10%, transparent);
+  color: var(--chronos-warn);
+}
+
+.month-planning-badge.tasks {
+  background-color: rgba(217, 119, 6, 0.1);
+  color: #b45309;
+}
+
+:root[data-theme="dark"] .month-planning-badge.tasks {
+  background-color: rgba(250, 204, 21, 0.12);
+  color: #eab308;
+}
+
+.month-planning-overdue {
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--chronos-warn);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- Settings Capsule Badge Style --- */
+.settings-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 800;
+  border-radius: 9999px;
+  line-height: 1.2;
+  margin-left: 8px;
+  border: 1px solid transparent;
+  transition: all 0.2s ease;
+}
+
+.settings-scope-badge.badge-global {
+  background-color: var(--chronos-accent-soft);
+  color: var(--chronos-accent);
+  border-color: color-mix(in srgb, var(--chronos-accent) 25%, transparent);
+}
+
+.settings-scope-badge.badge-partial {
+  background-color: color-mix(in srgb, var(--chronos-warn) 10%, transparent);
+  color: var(--chronos-warn);
+  border-color: color-mix(in srgb, var(--chronos-warn) 25%, transparent);
+}
+
+.settings-scope-badge.badge-status {
+  background-color: var(--chronos-accent-soft);
+  color: var(--chronos-accent);
+  border-color: color-mix(in srgb, var(--chronos-accent) 25%, transparent);
+}
+
+.settings-scope-badge.badge-pending {
+  background-color: rgba(138, 147, 140, 0.1);
+  color: var(--chronos-muted);
+  border-color: rgba(138, 147, 140, 0.2);
+}
+
+.settings-scope-badge:hover {
+  background-color: var(--chronos-accent);
+  color: var(--chronos-surface);
+  border-color: var(--chronos-accent);
+}
+

@@ -1,4 +1,4 @@
-import { Bell, Database, Languages, Moon, ShieldCheck, SlidersHorizontal, Sun, Wrench } from "lucide-react";
+import { Bell, Database, Languages, Moon, RefreshCcw, RotateCcw, ShieldCheck, SlidersHorizontal, Sun, Wrench } from "lucide-react";
 import type { ReactNode } from "react";
 import type { DataProtectionStatus } from "../utils/tauriBridge";
 import type { Locale } from "../i18n";
@@ -26,6 +26,7 @@ export default function SettingsPanel({
     defaultView,
     scheduleReminders,
     reviewReminders,
+    autoSyncNotebook,
     compactMode,
     performanceDiagnostics,
     setLanguage,
@@ -33,10 +34,18 @@ export default function SettingsPanel({
     setDefaultView,
     setScheduleReminders,
     setReviewReminders,
+    setAutoSyncNotebook,
     setCompactMode,
     setPerformanceDiagnostics,
+    resetSettings,
   } = useSettingsStore();
   const t = (key: string) => translate(language, key);
+
+  const handleResetSettings = () => {
+    if (window.confirm(t("settings.resetConfirm"))) {
+      resetSettings();
+    }
+  };
 
   return (
     <div className="settings-workspace h-full overflow-y-auto bg-[var(--chronos-bg)] text-[var(--chronos-text)]">
@@ -54,7 +63,7 @@ export default function SettingsPanel({
         <section className="settings-section">
           <SectionTitle icon={<SlidersHorizontal size={16} />} title={t("settings.general")} />
           <div className="settings-list">
-            <SettingRow icon={<Languages size={16} />} label={t("settings.language")} scope={t("settings.scope.partial")}>
+            <SettingRow icon={<Languages size={16} />} label={t("settings.language")} scope={t("settings.scope.global")} scopeType="global">
               <SegmentedControl
                 options={[
                   { label: t("settings.zh"), value: "zh-CN" },
@@ -64,7 +73,7 @@ export default function SettingsPanel({
                 onChange={(value) => setLanguage(value as Locale)}
               />
             </SettingRow>
-            <SettingRow label={t("settings.defaultView")} scope={t("settings.scope.global")}>
+            <SettingRow label={t("settings.defaultView")} scope={t("settings.scope.global")} scopeType="global">
               <SegmentedControl
                 options={[
                   { label: t("settings.defaultView.calendar"), value: "calendar" },
@@ -75,11 +84,11 @@ export default function SettingsPanel({
                 onChange={(value) => setDefaultView(value as StartupView)}
               />
             </SettingRow>
-            <SettingRow icon={<Bell size={16} />} label={t("settings.scheduleReminders")} scope={t("settings.scope.partial")}>
+            <SettingRow icon={<Bell size={16} />} label={t("settings.scheduleReminders")} scope={t("settings.scope.global")} scopeType="global">
               <Toggle checked={scheduleReminders} onChange={setScheduleReminders} t={t} />
             </SettingRow>
-            <SettingRow label={t("settings.reviewReminders")} scope={t("settings.scope.pending")}>
-              <Toggle checked={reviewReminders} disabled onChange={setReviewReminders} t={t} />
+            <SettingRow label={t("settings.reviewReminders")} scope={t("settings.scope.global")} scopeType="global">
+              <Toggle checked={reviewReminders} onChange={setReviewReminders} t={t} />
             </SettingRow>
           </div>
         </section>
@@ -87,7 +96,7 @@ export default function SettingsPanel({
         <section className="settings-section">
           <SectionTitle icon={theme === "dark" ? <Moon size={16} /> : <Sun size={16} />} title={t("settings.appearance")} />
           <div className="settings-list">
-            <SettingRow label={t("settings.theme")} scope={t("settings.scope.partial")}>
+            <SettingRow label={t("settings.theme")} scope={t("settings.scope.global")} scopeType="global">
               <SegmentedControl
                 options={[
                   { label: t("settings.followSystem"), value: "system" },
@@ -98,7 +107,7 @@ export default function SettingsPanel({
                 onChange={(value) => setTheme(value as ThemeMode)}
               />
             </SettingRow>
-            <SettingRow label={t("settings.compactMode")} scope={t("settings.scope.partial")}>
+            <SettingRow label={t("settings.compactMode")} scope={t("settings.scope.global")} scopeType="global">
               <Toggle checked={compactMode} onChange={setCompactMode} t={t} />
             </SettingRow>
           </div>
@@ -130,18 +139,26 @@ export default function SettingsPanel({
           <SectionTitle icon={<Database size={16} />} title={t("settings.integrations")} />
           <div className="settings-list">
             <MetricRow label={t("settings.notebookRoot")} value="notebook" />
-            <MetricRow label={t("settings.drag2note")} value={t("settings.localOnly")} />
-            <MetricRow label={t("settings.odin")} value={t("settings.ready")} />
+            <SettingRow icon={<RefreshCcw size={16} />} label={t("settings.autoSyncNotebook")} scope={t("settings.scope.global")} scopeType="global">
+              <Toggle checked={autoSyncNotebook} onChange={setAutoSyncNotebook} t={t} />
+            </SettingRow>
+            <MetricRow label={t("settings.drag2note")} value={t("settings.localOnly")} scope={t("settings.scope.status")} scopeType="status" />
+            <MetricRow label={t("settings.odin")} value={t("settings.ready")} scope={t("settings.scope.status")} scopeType="status" />
           </div>
         </section>
 
         <section className="settings-section">
           <SectionTitle icon={<Wrench size={16} />} title={t("settings.diagnostics")} />
           <div className="settings-list">
-            <SettingRow label={t("settings.performanceDiagnostics")} scope={t("settings.scope.global")}>
+            <SettingRow label={t("settings.performanceDiagnostics")} scope={t("settings.scope.global")} scopeType="global">
               <Toggle checked={performanceDiagnostics} onChange={setPerformanceDiagnostics} t={t} />
             </SettingRow>
-            <MetricRow label={t("settings.databaseIntegrity")} value={dataStatus?.integrity_ok ? t("db.integrity.ok") : t("db.loading")} />
+            <MetricRow label={t("settings.databaseIntegrity")} value={dataStatus?.integrity_ok ? t("db.integrity.ok") : t("db.loading")} scope={t("settings.scope.status")} scopeType="status" />
+            <SettingRow icon={<RotateCcw size={16} />} label={t("settings.reset")} scope={t("settings.scope.global")} scopeType="global">
+              <button className="settings-action settings-action-warn" onClick={handleResetSettings} type="button">
+                {t("settings.reset")}
+              </button>
+            </SettingRow>
           </div>
         </section>
       </div>
@@ -164,11 +181,13 @@ function SettingRow({
   icon,
   label,
   scope,
+  scopeType,
   children,
 }: {
   icon?: ReactNode;
   label: string;
   scope?: string;
+  scopeType?: "global" | "partial" | "status" | "pending";
   children: ReactNode;
 }) {
   return (
@@ -176,17 +195,30 @@ function SettingRow({
       <div className="flex min-w-0 items-center gap-2">
         {icon ? <span className="text-[var(--chronos-muted)]">{icon}</span> : null}
         <span className="truncate font-bold">{label}</span>
-        {scope ? <span className="rounded bg-[var(--chronos-accent-soft)] px-1.5 py-0.5 text-[10px] font-black text-[var(--chronos-accent)]">{scope}</span> : null}
+        {scope ? <span className={`settings-scope-badge ${scopeType ? `badge-${scopeType}` : ""}`}>{scope}</span> : null}
       </div>
       {children}
     </div>
   );
 }
 
-function MetricRow({ label, value }: { label: string; value: string }) {
+function MetricRow({
+  label,
+  value,
+  scope,
+  scopeType,
+}: {
+  label: string;
+  value: string;
+  scope?: string;
+  scopeType?: "global" | "partial" | "status" | "pending";
+}) {
   return (
     <div className="settings-row">
-      <span className="font-bold">{label}</span>
+      <span className="flex min-w-0 items-center gap-2 font-bold">
+        <span className="truncate">{label}</span>
+        {scope ? <span className={`settings-scope-badge ${scopeType ? `badge-${scopeType}` : ""}`}>{scope}</span> : null}
+      </span>
       <span className="max-w-[560px] truncate text-right text-xs font-semibold text-[var(--chronos-muted)]" title={value}>
         {value}
       </span>

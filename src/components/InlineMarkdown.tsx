@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { translate } from "../i18n";
+import { useSettingsStore } from "../store/useSettingsStore";
 
 interface InlineMarkdownProps {
   text?: string | null;
@@ -9,9 +11,10 @@ interface InlineMarkdownProps {
 export default function InlineMarkdown({
   text,
   className,
-  fallback = "暂无摘要。",
+  fallback,
 }: InlineMarkdownProps) {
-  const normalizedText = normalizeMarkdownPreview(text?.trim() || fallback);
+  const language = useSettingsStore((state) => state.language);
+  const normalizedText = normalizeMarkdownPreview(text?.trim() || fallback || translate(language, "common.noSummary"));
   return <span className={className}>{parseInlineMarkdown(normalizedText)}</span>;
 }
 

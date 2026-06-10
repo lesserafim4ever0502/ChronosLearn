@@ -24,8 +24,10 @@
 
 - `src/App.tsx`: Main workspace layout, navigation, lazy workspace loading, status bar, data protection panel actions, and focus overlay orchestration.
 - `src/App.tsx`: 主工作台布局、导航、工作区懒加载、状态栏、数据保护面板操作和专注浮层编排。
-- `index.html` and `public/icon.png`: Frontend title and favicon entrypoint for the browser/WebView shell.
-- `index.html` 与 `public/icon.png`: 浏览器/WebView 壳使用的前端标题与 favicon 入口。
+- `index.html` and `src/assets/icon.png`: Frontend title and favicon entrypoint for the browser/WebView shell.
+- `index.html` 与 `src/assets/icon.png`: 浏览器/WebView 壳使用的前端标题与 favicon 入口。
+- `src/assets/`: Application icon and related image assets.
+- `src/assets/`: 应用图标及相关图片资源文件夹。
 - `src/components/SettingsPanel.tsx`: Settings workspace for language, theme, reminders, data protection, integrations, and diagnostics.
 - `src/components/SettingsPanel.tsx`: 设置工作区，覆盖语言、主题、提醒、数据保护、集成与诊断选项。
 - `src/i18n/index.ts`: Lightweight Chinese/English dictionary and translation helper for app shell and settings UI.
