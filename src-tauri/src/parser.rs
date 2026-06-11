@@ -29,9 +29,18 @@ pub struct ParsedNotebook {
     pub title: String,
     pub file_path: String,
     pub preview_text: String,
+    pub content_hash: String,
     pub updated_at: i64,
     pub outline: Vec<ParsedOutlineNode>,
     pub cards: Vec<ParsedFlashcard>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MarkdownNotebookFile {
+    pub id: String,
+    pub path: PathBuf,
+    pub file_path: String,
+    pub updated_at: i64,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -58,36 +67,55 @@ pub fn scan_markdown_cards_from_dir(root_dir: &str) -> Result<Vec<ParsedFlashcar
 }
 
 pub fn scan_markdown_notebooks_from_dir(root_dir: &str) -> Result<Vec<ParsedNotebook>, String> {
+    let files = collect_markdown_notebook_files(root_dir)?;
+    files
+        .iter()
+        .map(parse_markdown_notebook_file)
+        .collect()
+}
+
+pub fn collect_markdown_notebook_files(root_dir: &str) -> Result<Vec<MarkdownNotebookFile>, String> {
     let scan_root = resolve_scan_root(root_dir)?;
     let mut files = Vec::new();
     collect_markdown_files(&scan_root, &mut files).map_err(|error| error.to_string())?;
 
-    let mut notebooks = Vec::new();
-    for file in files {
-        let content = fs::read_to_string(&file).map_err(|error| error.to_string())?;
-        let item_id = file
-            .file_stem()
-            .and_then(|value| value.to_str())
-            .unwrap_or("markdown")
-            .to_string();
-        let metadata = fs::metadata(&file).map_err(|error| error.to_string())?;
-        let updated_at = metadata
-            .modified()
-            .ok()
-            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|duration| duration.as_millis() as i64)
-            .unwrap_or_else(|| chrono::Local::now().timestamp_millis());
-        notebooks.push(ParsedNotebook {
-            id: item_id.clone(),
-            title: item_id.clone(),
-            file_path: file.to_string_lossy().to_string(),
-            preview_text: extract_preview_text(&content),
-            updated_at,
-            outline: parse_markdown_outline_from_str(&item_id, &content),
-            cards: parse_markdown_cards_from_str(&item_id, &content),
-        });
-    }
-    Ok(notebooks)
+    files
+        .into_iter()
+        .map(|file| {
+            let item_id = file
+                .file_stem()
+                .and_then(|value| value.to_str())
+                .unwrap_or("markdown")
+                .to_string();
+            let metadata = fs::metadata(&file).map_err(|error| error.to_string())?;
+            let updated_at = metadata
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|duration| duration.as_millis() as i64)
+                .unwrap_or_else(|| chrono::Local::now().timestamp_millis());
+            Ok(MarkdownNotebookFile {
+                id: item_id,
+                file_path: file.to_string_lossy().to_string(),
+                path: file,
+                updated_at,
+            })
+        })
+        .collect()
+}
+
+pub fn parse_markdown_notebook_file(file: &MarkdownNotebookFile) -> Result<ParsedNotebook, String> {
+    let content = fs::read_to_string(&file.path).map_err(|error| error.to_string())?;
+    Ok(ParsedNotebook {
+        id: file.id.clone(),
+        title: file.id.clone(),
+        file_path: file.file_path.clone(),
+        preview_text: extract_preview_text(&content),
+        content_hash: content_hash(&content),
+        updated_at: file.updated_at,
+        outline: parse_markdown_outline_from_str(&file.id, &content),
+        cards: parse_markdown_cards_from_str(&file.id, &content),
+    })
 }
 
 fn resolve_scan_root(root_dir: &str) -> Result<PathBuf, String> {
@@ -253,6 +281,15 @@ fn extract_preview_text(content: &str) -> String {
         .collect()
 }
 
+fn content_hash(content: &str) -> String {
+    let mut hash = 0xcbf29ce484222325_u64;
+    for byte in content.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
+}
+
 fn extract_outline_preview(lines: &[&str], start_index: usize) -> String {
     let mut preview = Vec::new();
     for line in lines.iter().skip(start_index) {
@@ -375,5 +412,6 @@ mod tests {
         assert!(python_cards >= 90);
         assert!(cards.iter().all(|card| card.item_id != "computer_network"));
         assert!(notebooks.iter().all(|notebook| !notebook.file_path.is_empty()));
+        assert!(notebooks.iter().all(|notebook| !notebook.content_hash.is_empty()));
     }
 }

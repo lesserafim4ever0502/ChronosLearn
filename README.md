@@ -10,6 +10,8 @@ ChronosLearn 是一个本地优先的时间块规划与主动回忆学习应用�
 - SQLite initialization with WAL mode and PRD-aligned `items`, `schedules`, and `flashcards` tables.
 - Schedule commands for database init, today's schedule query, and schedule upsert.
 - Markdown card parser for `::` Q&A cards and `==cloze==` cards.
+- Incremental notebook mirror sync using file metadata and content hashes.
+- Lazy review data loading so the app shell starts with due-card data before full card history.
 - Rust background FSRS command placeholder that keeps scheduling work off the WebView thread.
 - Calendar workspace, review session view, focus timer overlay, and ReactFlow concept whiteboard.
 
@@ -19,6 +21,8 @@ ChronosLearn 是一个本地优先的时间块规划与主动回忆学习应用�
 - SQLite 初始化启用 WAL，并创建符合 PRD 的 `items`、`schedules`、`flashcards` 表。
 - 提供数据库初始化、今日日程查询、日程 upsert 命令。
 - 提供 Markdown `::` 问答卡与 `==cloze==` 挖空卡解析器。
+- 提供基于文件元信息与内容哈希的 notebook 增量镜像同步。
+- 复习数据采用延迟加载，应用外壳启动时优先加载到期卡片，再在复习页加载全量历史。
 - 提供 Rust 后台 FSRS 命令占位实现，确保排程计算不阻塞 WebView 线程。
 - 提供时间块工作台、复习会话、专注番茄钟浮层和 ReactFlow 概念白板。
 
@@ -84,6 +88,12 @@ ChronosLearn separates long-lived tasks, notebook knowledge, schedule rules, cal
 
 The calendar workspace includes a month planning view with daily schedule load, review pressure, and completed focus minutes. Daily recommendations are rule-based in this phase: overdue and due FSRS cards come first, followed by unscheduled executable tasks or subtasks. Recommendations can be scheduled once for today or promoted into enabled daily rules. Parent tasks stay visible as progress containers while scheduled subtasks are hidden from the draggable task pool; a parent task becomes completed only after all direct subtasks are completed.
 
+## Performance and Developer Structure
+
+The app shell initializes SQLite and due flashcards first, then loads full review history inside the review workspace. Calendar overlap layout and whiteboard graph construction are extracted into pure utility modules so complex rendering calculations can be tested and tuned outside large React components. Browser-preview mock persistence is isolated in `src/utils/mockBridge.ts`, keeping the Tauri command wrapper focused on typed API boundaries.
+
+Notebook sync stores a `contentHash` for note items. Unchanged files are skipped by comparing file path, modified time, and stored hash metadata; files with changed timestamps but identical content only refresh note metadata without rewriting every card.
+
 ## 数据保护
 
 ChronosLearn 会保持内部应用数据身份为稳定的 `ChronosLearn`，即使后续用户可见产品名发生变化也不随意更改。正式版会在操作系统应用数据目录下保存 SQLite 数据库，路径形态为 `chronos_data/metadata.db`。
@@ -101,6 +111,12 @@ ChronosLearn 提供设置工作区，用于管理语言、主题、启动默认�
 ChronosLearn 将长期任务、笔记知识、日程规则、日历实例和执行记录分层管理。后端已新增重复日程规则、日程实例和执行记录表；现有日程查询改为时间段重叠查询，因此跨天时间块不会因为开始时间落在前一天而漏查。启用的每日和每周规则可以按请求日期范围幂等展开成可见日程。
 
 日历工作区新增月规划视图，按天展示日程负载、复习压力和已完成专注分钟数。当前阶段的每日推荐采用确定性规则：逾期和今日到期的 FSRS 卡片优先，其次推荐未安排的可执行任务或子任务。推荐项可以一次性安排到今天，也可以提升为启用的每日规则。父任务会作为进度容器继续显示，已排进日程的子任务会从可拖任务池隐藏；只有所有直接子任务完成后，父任务才会自动完成。
+
+## 性能与开发结构
+
+应用外壳会先初始化 SQLite 和到期卡片，再由复习工作区加载全量复习历史。日历重叠布局和白板图谱构建已提取为纯工具模块，复杂渲染计算可以脱离大型 React 组件测试与调优。浏览器预览用的 mock 持久化被隔离到 `src/utils/mockBridge.ts`，让 Tauri 命令封装专注于类型化 API 边界。
+
+Notebook 同步会为笔记 item 存储 `contentHash`。未变化文件会通过文件路径、修改时间和已存哈希元信息跳过；时间戳变化但内容相同的文件只刷新笔记元数据，不再重写所有卡片。
 
 ## Integration Notes
 

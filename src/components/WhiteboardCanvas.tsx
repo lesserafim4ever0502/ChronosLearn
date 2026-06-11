@@ -14,12 +14,13 @@ import {
 } from "@xyflow/react";
 import { BookOpen, CalendarClock, CheckCircle, Loader2, MousePointer2, RefreshCw, Sparkles, X, Hand, BoxSelect } from "lucide-react";
 import { listWhiteboardData } from "../utils/tauriBridge";
-import type { Flashcard, WhiteboardData, WhiteboardItem, WhiteboardSchedule, NotebookOutlineNode } from "../utils/tauriBridge";
+import type { Flashcard, WhiteboardData, WhiteboardItem, WhiteboardSchedule } from "../utils/tauriBridge";
 import { useChronosStore } from "../store/useChronosStore";
 import { CustomNoteNode, CustomScheduleNode } from "./WhiteboardCustomNodes";
 import InlineMarkdown from "./InlineMarkdown";
 import { translate } from "../i18n";
 import { useSettingsStore } from "../store/useSettingsStore";
+import { buildLearningPlanGraph, formatScheduleTime } from "../utils/whiteboardGraph";
 
 const nodeTypes = {
   noteNode: CustomNoteNode,
@@ -54,7 +55,12 @@ export default function WhiteboardCanvas() {
     task: true,
     schedule: true,
   });
-  const { saveNodePositions, getFlashcardsByItem, saveWhiteboardEdges, setWhiteboardSelection, setSelectedReviewItemId, setSelectedReviewOutlineId } = useChronosStore();
+  const saveNodePositions = useChronosStore((state) => state.saveNodePositions);
+  const getFlashcardsByItem = useChronosStore((state) => state.getFlashcardsByItem);
+  const saveWhiteboardEdges = useChronosStore((state) => state.saveWhiteboardEdges);
+  const setWhiteboardSelection = useChronosStore((state) => state.setWhiteboardSelection);
+  const setSelectedReviewItemId = useChronosStore((state) => state.setSelectedReviewItemId);
+  const setSelectedReviewOutlineId = useChronosStore((state) => state.setSelectedReviewOutlineId);
   const language = useSettingsStore((state) => state.language);
   const setCurrentViewMode = useSettingsStore((state) => state.setCurrentViewMode);
   const [isSelectionMode, setIsSelectionMode] = useState(false);
@@ -530,239 +536,6 @@ export default function WhiteboardCanvas() {
   );
 }
 
-function buildLearningPlanGraph(data: WhiteboardData, t: (key: string, params?: Record<string, string | number>) => string) {
-  const nextNodes: Node[] = [];
-  const nextEdges: any[] = [];
-  const itemIds = new Set(data.items.map((item) => item.id));
-  const outlineIds = new Set(data.outlines.map((outline) => outline.id));
-  const taskIds = new Set(data.tasks.map((task) => task.id));
-
-  if (data.items.length === 0 && data.schedules.length === 0 && data.tasks.length === 0) {
-    return {
-      nextNodes: [
-        {
-          id: "empty-whiteboard",
-          type: "noteNode",
-          position: { x: 120, y: 120 },
-          data: {
-            label: t("whiteboard.empty"),
-            cardCount: 0,
-            dueCount: 0,
-          },
-        },
-      ],
-      nextEdges,
-    };
-  }
-
-
-
-  // Group outlines by item_id to prevent overlaps and lay them out relative to parent items
-  const outlinesByItem = new Map<string, NotebookOutlineNode[]>();
-  data.outlines
-    .filter((outline) => outline.level <= 2)
-    .forEach((outline) => {
-      const list = outlinesByItem.get(outline.item_id) ?? [];
-      list.push(outline);
-      outlinesByItem.set(outline.item_id, list);
-    });
-
-  outlinesByItem.forEach((list) => {
-    list.sort((a, b) => a.sort_order - b.sort_order);
-  });
-
-  let currentY = 120;
-
-  data.items.forEach((item) => {
-    const itemOutlines = outlinesByItem.get(item.id) ?? [];
-    const itemX = item.x ?? 80;
-    const itemY = item.y ?? currentY;
-
-    const isScheduled = data.schedules.some((schedule) =>
-      schedule.item_id === item.id || (schedule.knowledge_ref_type === "item" && schedule.knowledge_ref_id === item.id),
-    );
-
-    nextNodes.push({
-      id: `item-${item.id}`,
-      type: "noteNode",
-      position: {
-        x: itemX,
-        y: itemY,
-      },
-      data: {
-        label: item.title ?? item.id,
-        subtitle: isScheduled ? t("whiteboard.scheduled") : t("whiteboard.unscheduled"),
-        nodeKind: "item",
-        cardCount: item.card_count ?? 0,
-        dueCount: item.due_count ?? 0,
-        hasManualPosition: item.x !== undefined && item.y !== undefined,
-      },
-    });
-
-    // Detect if stored coordinates are overlapping or too tight
-    let useAutolayoutForOutlines = false;
-    let prevY = -99999;
-    for (const outline of itemOutlines) {
-      if (outline.y === null || outline.y === undefined) {
-        useAutolayoutForOutlines = true;
-        break;
-      }
-      if (outline.y - prevY < 240) {
-        useAutolayoutForOutlines = true;
-        break;
-      }
-      prevY = outline.y;
-    }
-
-    itemOutlines.forEach((outline, outlineIndex) => {
-      let outlineX = outline.x;
-      let outlineY = outline.y;
-
-      if (useAutolayoutForOutlines || outlineX === null || outlineX === undefined || outlineY === null || outlineY === undefined) {
-        outlineX = itemX + 320;
-        outlineY = itemY + outlineIndex * 260;
-      }
-
-      nextNodes.push({
-        id: `outline-${outline.id}`,
-        type: "noteNode",
-        position: {
-          x: outlineX,
-          y: outlineY,
-        },
-        data: {
-          label: outline.title,
-          subtitle: t("whiteboard.outlineSubtitle", { level: outline.level }),
-          nodeKind: "outline",
-          cardCount: outline.card_count ?? 0,
-          dueCount: outline.due_count ?? 0,
-          hasManualPosition: !useAutolayoutForOutlines && outline.x !== undefined && outline.y !== undefined,
-        },
-      });
-
-      nextEdges.push({
-        id: `system-item-${outline.item_id}-outline-${outline.id}`,
-        source: `item-${outline.item_id}`,
-        target: `outline-${outline.id}`,
-        data: { persisted: false },
-        type: "smoothstep",
-        pathOptions: { borderRadius: 12 },
-        style: { stroke: "#8a938c", strokeWidth: 1.5, opacity: 0.48 },
-      });
-    });
-
-    // Advance dynamic layout cursor
-    const outlinesHeight = Math.max(1, itemOutlines.length) * 260;
-    currentY = itemY + outlinesHeight + 80;
-  });
-
-  data.tasks.forEach((task, index) => {
-    nextNodes.push({
-      id: `task-${task.id}`,
-      type: "scheduleNode",
-      position: {
-        x: task.parent_id ? 1280 : 980,
-        y: index * 200 + 80,
-      },
-      data: {
-        label: task.title,
-        subtitle: t("whiteboard.taskProgress", { progress: task.progress }),
-        nodeKind: "task",
-        progress: task.progress,
-        completedSubtasks: task.completed_subtasks,
-        totalSubtasks: task.total_subtasks,
-        status: task.status,
-        hasManualPosition: false,
-      },
-    });
-    if (task.parent_id && taskIds.has(task.parent_id)) {
-      nextEdges.push({
-        id: `system-task-${task.parent_id}-${task.id}`,
-        source: `task-${task.parent_id}`,
-        target: `task-${task.id}`,
-        data: { persisted: false },
-        type: "smoothstep",
-        pathOptions: { borderRadius: 12 },
-        animated: task.status !== "completed",
-        style: { stroke: "var(--chronos-accent)", strokeWidth: 1.5, opacity: 0.56 },
-      });
-    }
-  });
-
-  data.schedules.forEach((schedule, index) => {
-    const linkedItem = schedule.item_id && itemIds.has(schedule.item_id);
-    const linkedOutline = schedule.knowledge_ref_type === "outline" && schedule.knowledge_ref_id && outlineIds.has(schedule.knowledge_ref_id);
-    const linkedTask = schedule.task_id && taskIds.has(schedule.task_id);
-    nextNodes.push({
-      id: `schedule-${schedule.id}`,
-      type: "scheduleNode",
-      position: {
-        x: schedule.x ?? (linkedItem || linkedOutline ? 680 : linkedTask ? 1280 : 980),
-        y: schedule.y ?? index * 200 + 60,
-      },
-      data: {
-        label: schedule.title,
-        nodeKind: "schedule",
-        scheduleType: schedule.type,
-        subtitle: formatScheduleTime(schedule, t),
-        status: schedule.status,
-        hasManualPosition: schedule.x !== undefined && schedule.y !== undefined,
-      },
-    });
-
-    if (linkedItem && schedule.item_id) {
-      nextEdges.push({
-        id: `system-item-${schedule.item_id}-schedule-${schedule.id}`,
-        source: `item-${schedule.item_id}`,
-        target: `schedule-${schedule.id}`,
-        data: { persisted: false },
-        type: "smoothstep",
-        pathOptions: { borderRadius: 12 },
-        animated: schedule.status !== "completed",
-        style: { stroke: schedule.type === "srs_review" ? "var(--chronos-warn)" : "var(--chronos-accent)", strokeWidth: 2, opacity: 0.72 },
-      });
-    }
-    if (linkedOutline && schedule.knowledge_ref_id) {
-      nextEdges.push({
-        id: `system-outline-${schedule.knowledge_ref_id}-schedule-${schedule.id}`,
-        source: `outline-${schedule.knowledge_ref_id}`,
-        target: `schedule-${schedule.id}`,
-        data: { persisted: false },
-        type: "smoothstep",
-        pathOptions: { borderRadius: 12 },
-        animated: schedule.status !== "completed",
-        style: { stroke: "var(--chronos-warn)", strokeWidth: 2, opacity: 0.72 },
-      });
-    }
-    if (linkedTask && schedule.task_id) {
-      nextEdges.push({
-        id: `system-task-${schedule.task_id}-schedule-${schedule.id}`,
-        source: `task-${schedule.task_id}`,
-        target: `schedule-${schedule.id}`,
-        data: { persisted: false },
-        type: "smoothstep",
-        pathOptions: { borderRadius: 12 },
-        animated: schedule.status !== "completed",
-        style: { stroke: "var(--chronos-accent)", strokeWidth: 2, opacity: 0.72 },
-      });
-    }
-  });
-
-  data.edges.forEach((edge) => {
-    nextEdges.push({
-      id: edge.id,
-      source: edge.source,
-      target: edge.target,
-      data: { persisted: true },
-      type: "smoothstep",
-      pathOptions: { borderRadius: 12 },
-      style: { stroke: "var(--chronos-muted)", strokeWidth: 2 },
-    });
-  });
-
-  return { nextNodes, nextEdges: nextEdges as Edge[] };
-}
-
 function ScheduleSummary({ schedule, t }: { schedule: WhiteboardSchedule; t: (key: string, params?: Record<string, string | number>) => string }) {
   return (
     <div className="rounded-lg border border-[#e5ded1] bg-white p-3">
@@ -798,15 +571,4 @@ function collectDescendantIds(
     output.add(childId);
     collectDescendantIds(childId, childIdsByNode, output);
   });
-}
-
-function formatScheduleTime(schedule: WhiteboardSchedule, t?: (key: string, params?: Record<string, string | number>) => string) {
-  if (!schedule.start_time || !schedule.end_time) return t ? t("whiteboard.unscheduledTime") : translate("zh-CN", "whiteboard.unscheduledTime");
-  const start = new Date(schedule.start_time);
-  const end = new Date(schedule.end_time);
-  return `${start.getMonth() + 1}/${start.getDate()} ${pad(start.getHours())}:${pad(start.getMinutes())}-${pad(end.getHours())}:${pad(end.getMinutes())}`;
-}
-
-function pad(value: number) {
-  return value.toString().padStart(2, "0");
 }

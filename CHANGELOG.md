@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- EN: Fixed notebook sync observability by storing sync failures in Zustand state and surfacing them in the Review workspace status panel.
+- ZH: 修复 notebook 同步失败只进入控制台的问题：同步错误会写入 Zustand 状态，并在复习工作区状态面板中可见。
 - EN: Fixed dark mode button hover contrast issue on calendar mode switchers, sidebars, and global active controls; updated `--chronos-hover` and added overrides.
 - ZH: 修复了深色模式下日历视图切换按钮、侧边栏选项卡及全局激活按钮的 Hover 与 Active 状态对比度过低的问题；调优了 `--chronos-hover` 色值并补全了相关覆盖样式。
 - EN: Fixed Concept Whiteboard card hover layout clipping issue by changing containment settings and enabling visible overflow.
@@ -45,6 +47,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- EN: Added `items.contentHash` schema v2 support and incremental notebook mirror sync that skips unchanged Markdown files.
+- ZH: 新增 `items.contentHash` schema v2 支持，并为 notebook 镜像同步加入跳过未变化 Markdown 文件的增量同步能力。
+- EN: Added pure utility modules for calendar schedule overlap layout, whiteboard graph construction, and dev-browser mock persistence.
+- ZH: 新增日历日程重叠布局、白板图谱构建和开发浏览器 mock 持久化的纯工具模块。
 - EN: Added 3-level sidebar hierarchy (Notebook -> Outline -> Flashcard) in Review workspace, grouping cards by outline and supporting uncategorized sections.
 - ZH: 在复习会话中新增“笔记 -> 大纲 -> 闪卡”三级嵌套侧边栏，支持按大纲层级折叠、分类展示闪卡，并提供未分类闪卡的虚拟大纲折叠组。
 - EN: Added double-click outline card navigation in Whiteboard to automatically expand and focus the corresponding notebook/outline in the Review workspace.
@@ -66,6 +72,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- EN: Changed app bootstrap to load due flashcards first and defer full flashcard history loading until the Review workspace is mounted.
+- ZH: 调整应用启动流程为优先加载到期闪卡，并将全量闪卡历史延迟到复习工作区挂载后加载。
+- EN: Changed App, Calendar, Review, and Whiteboard store subscriptions to use focused Zustand selectors instead of broad state destructuring.
+- ZH: 调整 App、日历、复习和白板的 Zustand 订阅方式，使用更聚焦的 selector 替代大范围状态解构。
 - EN: Changed Review workspace visible cards filter to support outline-level and uncategorized-level filtering.
 - ZH: 修改复习会话的主视图闪卡过滤机制，支持精确匹配大纲或未分类闪卡子集。
 - EN: Redesigned Review sidebar buttons and elements using CSS variables for robust theme compatibility (dark/light theme).

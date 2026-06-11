@@ -25,7 +25,14 @@ const CardReviewSession = lazy(() => import("./components/CardReviewSession"));
 const WhiteboardCanvas = lazy(() => import("./components/WhiteboardCanvas"));
 
 function App() {
-  const { language, theme, defaultView, currentViewMode: mode, setCurrentViewMode: setMode, scheduleReminders, compactMode, performanceDiagnostics } = useSettingsStore();
+  const language = useSettingsStore((state) => state.language);
+  const theme = useSettingsStore((state) => state.theme);
+  const defaultView = useSettingsStore((state) => state.defaultView);
+  const mode = useSettingsStore((state) => state.currentViewMode);
+  const setMode = useSettingsStore((state) => state.setCurrentViewMode);
+  const scheduleReminders = useSettingsStore((state) => state.scheduleReminders);
+  const compactMode = useSettingsStore((state) => state.compactMode);
+  const performanceDiagnostics = useSettingsStore((state) => state.performanceDiagnostics);
   const t = (key: string) => translate(language, key);
   const [resolvedTheme, setResolvedTheme] = useState(() => resolveThemeMode(theme));
   const [focusScheduleId, setFocusScheduleId] = useState<string | null>(null);
@@ -40,7 +47,11 @@ function App() {
   const [dataStatus, setDataStatus] = useState<DataProtectionStatus | null>(null);
   const [dataActionMessage, setDataActionMessage] = useState<string | null>(null);
   const [dataActionBusy, setDataActionBusy] = useState<"export" | "restore" | null>(null);
-  const { schedules, reviewPool, initDatabase, loadDueFlashcards, loadAllFlashcards, syncFlashcards } = useChronosStore();
+  const schedules = useChronosStore((state) => state.schedules);
+  const reviewPool = useChronosStore((state) => state.reviewPool);
+  const initDatabase = useChronosStore((state) => state.initDatabase);
+  const loadDueFlashcards = useChronosStore((state) => state.loadDueFlashcards);
+  const syncFlashcards = useChronosStore((state) => state.syncFlashcards);
   const appWindow = useMemo(() => getCurrentWindow(), []);
 
   useEffect(() => {
@@ -70,7 +81,7 @@ function App() {
         if (performanceDiagnostics) measureChronosPerf("database:init", "database:init:start", "database:init:end");
 
         if (performanceDiagnostics) markChronosPerf("review:data:start");
-        await Promise.all([loadDueFlashcards(), loadAllFlashcards()]);
+        await loadDueFlashcards();
         if (performanceDiagnostics) markChronosPerf("review:data:end");
         if (performanceDiagnostics) measureChronosPerf("review:data", "review:data:start", "review:data:end");
         if (performanceDiagnostics) markChronosPerf("bootstrap:end");
@@ -100,7 +111,7 @@ function App() {
         window.clearTimeout(syncTimer);
       }
     };
-  }, [initDatabase, loadAllFlashcards, loadDueFlashcards, performanceDiagnostics, syncFlashcards]);
+  }, [initDatabase, loadDueFlashcards, performanceDiagnostics, syncFlashcards]);
 
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;

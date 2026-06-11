@@ -1,5 +1,30 @@
 # Change Tracking
 
+Timestamp: 2026-06-10 20:04:59 CST (UTC+08:00)
+
+Realtime source checked: web search for Beijing current time and UTC+08:00 clock.
+
+## Metrics Only
+
+- `.gitignore`: L1-27 -> L1-28 (+1 -0).
+- `CHANGELOG.md`: L1-317 -> L1-327 (+10 -0).
+- `CODEMAP.md`: L1-50 -> L1-56 (+22 -16).
+- `README.md`: L1-111 -> L1-127 (+16 -0).
+- `src-tauri/src/database.rs`: L1-2636 -> L1-2731 (+109 -14).
+- `src-tauri/src/parser.rs`: L1-379 -> L1-417 (+64 -26).
+- `src/App.tsx`: L1-668 -> L1-679 (+15 -4).
+- `src/components/CalendarGrid.tsx`: L1-3540 -> L1-3422 (+24 -142).
+- `src/components/CardReviewSession.tsx`: L1-711 -> L1-716 (+23 -18).
+- `src/components/WhiteboardCanvas.tsx`: L1-812 -> L1-574 (+8 -246).
+- `src/store/useChronosStore.ts`: L1-359 -> L1-366 (+9 -2).
+- `src/utils/tauriBridge.ts`: L1-922 -> L1-612 (+56 -366).
+- `src/utils/calendarLayout.ts`: new file L0 -> L1-153 (+153 -0).
+- `src/utils/mockBridge.ts`: new file L0 -> L1-365 (+365 -0).
+- `src/utils/whiteboardGraph.ts`: new file L0 -> L1-243 (+243 -0).
+- `CHANGE_TRACKING.md`: L1-646 -> L1-671 (+25 -0).
+
+---
+
 Timestamp: 2026-06-07 15:08:00 CST (UTC+08:00)
 
 Realtime source checked: workspace local system time.

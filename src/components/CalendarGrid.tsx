@@ -24,6 +24,7 @@ import { Inbox, Clock } from "lucide-react";
 import { TaskIcon, PomodoroIcon, SrsIcon } from "./icons";
 import { Schedule, ScheduleStatus, ScheduleType, Flashcard, NotebookOutlineNode, Task, MonthPlanningSummary, DailyRecommendation } from "../utils/tauriBridge";
 import InlineMarkdown from "./InlineMarkdown";
+import { computeSchedulePositions } from "../utils/calendarLayout";
 
 type CalendarMode = "day" | "week" | "month";
 
@@ -201,27 +202,25 @@ export default function CalendarGrid({
     }
   }, [lastSwappedId]);
   
-  const {
-    schedules = [],
-    items: dbItems = [],
-    tasks = [],
-    outlines = [],
-    monthPlanning = [],
-    dailyRecommendations = [],
-    scheduleRules = [],
-    loadSchedulesBetween,
-    loadMonthPlanning,
-    loadDailyRecommendations,
-    loadScheduleRules,
-    saveScheduleRule,
-    saveSchedule,
-    loadTasks,
-    saveTask,
-    completeTask,
-    removeTask,
-    removeSchedule,
-    getFlashcardsByItem,
-  } = useChronosStore();
+  const schedules = useChronosStore((state) => state.schedules);
+  const dbItems = useChronosStore((state) => state.items);
+  const tasks = useChronosStore((state) => state.tasks);
+  const outlines = useChronosStore((state) => state.outlines);
+  const monthPlanning = useChronosStore((state) => state.monthPlanning);
+  const dailyRecommendations = useChronosStore((state) => state.dailyRecommendations);
+  const scheduleRules = useChronosStore((state) => state.scheduleRules);
+  const loadSchedulesBetween = useChronosStore((state) => state.loadSchedulesBetween);
+  const loadMonthPlanning = useChronosStore((state) => state.loadMonthPlanning);
+  const loadDailyRecommendations = useChronosStore((state) => state.loadDailyRecommendations);
+  const loadScheduleRules = useChronosStore((state) => state.loadScheduleRules);
+  const saveScheduleRule = useChronosStore((state) => state.saveScheduleRule);
+  const saveSchedule = useChronosStore((state) => state.saveSchedule);
+  const loadTasks = useChronosStore((state) => state.loadTasks);
+  const saveTask = useChronosStore((state) => state.saveTask);
+  const completeTask = useChronosStore((state) => state.completeTask);
+  const removeTask = useChronosStore((state) => state.removeTask);
+  const removeSchedule = useChronosStore((state) => state.removeSchedule);
+  const getFlashcardsByItem = useChronosStore((state) => state.getFlashcardsByItem);
 
   const today = useMemo(() => startOfDay(new Date()), []);
   const weekStart = useMemo(() => getWeekStart(today), [today]);
@@ -409,127 +408,10 @@ export default function CalendarGrid({
 
 
 
-  // ==================== 联通分量分栏并列核心布局算法 ====================
-  const schedulePositions = useMemo(() => {
-    const positions: Record<string, { height: number; left: number; top: number; width: number }> = {};
-    
-    visibleDates.forEach((date, dayIndex) => {
-      const startOfDayTime = startOfDay(date).getTime();
-      const endOfDayTime = addDays(startOfDay(date), 1).getTime();
-      
-      const daySchedules = schedules.filter((s) => {
-        const sStart = s.start_time;
-        return sStart >= startOfDayTime && sStart < endOfDayTime;
-      });
-      
-      if (daySchedules.length === 0) return;
-      
-      daySchedules.sort((a, b) => {
-        if (a.start_time !== b.start_time) {
-          return a.start_time - b.start_time;
-        }
-        return b.end_time - a.end_time;
-      });
-      
-      const n = daySchedules.length;
-      const adj: number[][] = Array.from({ length: n }, () => []);
-      
-      for (let i = 0; i < n; i++) {
-        for (let j = i + 1; j < n; j++) {
-          const s1 = daySchedules[i];
-          const s2 = daySchedules[j];
-          if (s1.start_time < s2.end_time && s2.start_time < s1.end_time) {
-            adj[i].push(j);
-            adj[j].push(i);
-          }
-        }
-      }
-      
-      const visited = new Set<number>();
-      const groups: number[][] = [];
-      
-      for (let i = 0; i < n; i++) {
-        if (!visited.has(i)) {
-          const group: number[] = [];
-          const queue = [i];
-          visited.add(i);
-          
-          while (queue.length > 0) {
-            const curr = queue.shift()!;
-            group.push(curr);
-            
-            adj[curr].forEach((neighbor) => {
-              if (!visited.has(neighbor)) {
-                visited.add(neighbor);
-                queue.push(neighbor);
-              }
-            });
-          }
-          groups.push(group);
-        }
-      }
-      
-      groups.forEach((group) => {
-        group.sort((a, b) => daySchedules[a].start_time - daySchedules[b].start_time);
-        
-        const columns: number[][] = [];
-        const colMap: Record<number, number> = {};
-        
-        group.forEach((idx) => {
-          const schedule = daySchedules[idx];
-          let assignedCol = -1;
-          for (let c = 0; c < columns.length; c++) {
-            const hasConflict = columns[c].some((placedIdx) => {
-              const placed = daySchedules[placedIdx];
-              return schedule.start_time < placed.end_time && placed.start_time < schedule.end_time;
-            });
-            if (!hasConflict) {
-              assignedCol = c;
-              break;
-            }
-          }
-          
-          if (assignedCol === -1) {
-            columns.push([idx]);
-            assignedCol = columns.length - 1;
-          } else {
-            columns[assignedCol].push(idx);
-          }
-          colMap[idx] = assignedCol;
-        });
-        
-        const totalCols = columns.length;
-        
-        group.forEach((idx) => {
-          const s = daySchedules[idx];
-          const start = new Date(s.start_time);
-          const end = new Date(s.end_time);
-          
-          const minutes = start.getHours() * 60 + start.getMinutes();
-          const duration = Math.max(15, (end.getTime() - start.getTime()) / 60_000);
-          
-          const height = (duration / 60) * hourHeight;
-          const top = (minutes / 60) * hourHeight;
-          
-          const singleDayWidthPct = 100 / visibleDates.length;
-          const colWidthPct = singleDayWidthPct / totalCols;
-          const colIndex = colMap[idx];
-          
-          const left = (dayIndex / visibleDates.length * 100) + colIndex * colWidthPct;
-          const width = colWidthPct;
-          
-          positions[s.id] = {
-            height,
-            left,
-            top,
-            width
-          };
-        });
-      });
-    });
-    
-    return positions;
-  }, [schedules, visibleDates]);
+  const schedulePositions = useMemo(
+    () => computeSchedulePositions(schedules, visibleDates, hourHeight),
+    [schedules, visibleDates],
+  );
 
   const handleReorderTasks = (draggedId: string, hoveredId: string) => {
     const list = [...routineTasks];

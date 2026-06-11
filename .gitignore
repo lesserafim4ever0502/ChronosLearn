@@ -12,6 +12,7 @@ dist
 dist-ssr
 *.local
 src-tauri/chronos_data/
+src-tauri/.dev_env/chronos_data/backups/
 src-tauri/.dev_env/chronos_data/*.db-shm
 src-tauri/.dev_env/chronos_data/*.db-wal
 

@@ -3,7 +3,7 @@ use crate::parser::ParsedFlashcard;
 use chrono::{Datelike, Duration, Local, TimeZone};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::State;
@@ -13,7 +13,7 @@ const DEFAULT_DB_DIR: &str = "chronos_data";
 #[cfg(not(debug_assertions))]
 const APP_DATA_IDENTITY: &str = "ChronosLearn";
 const DATABASE_FILE_NAME: &str = "metadata.db";
-const LATEST_SCHEMA_VERSION: i64 = 1;
+const LATEST_SCHEMA_VERSION: i64 = 2;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Schedule {
@@ -94,6 +94,15 @@ pub struct SyncSummary {
     pub updated: usize,
     pub removed: usize,
     pub items: Vec<SyncItemSummary>,
+}
+
+#[derive(Debug, Clone)]
+struct NoteSnapshot {
+    title: String,
+    file_path: Option<String>,
+    updated_at: i64,
+    content_hash: Option<String>,
+    card_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -379,7 +388,7 @@ pub fn scan_and_sync_flashcards(root_dir: String, state: State<'_, AppState>) ->
 }
 
 pub fn sync_flashcards_from_root(conn: &mut Connection, root_dir: &str) -> Result<SyncSummary, String> {
-    let parsed_notebooks = crate::parser::scan_markdown_notebooks_from_dir(root_dir)?;
+    let notebook_files = crate::parser::collect_markdown_notebook_files(root_dir)?;
     let tx = conn.transaction().map_err(|error| error.to_string())?;
     let mut existing_card_ids = HashSet::new();
     {
@@ -394,26 +403,46 @@ pub fn sync_flashcards_from_root(conn: &mut Connection, root_dir: &str) -> Resul
         }
     }
 
-    let mut existing_note_ids = HashSet::new();
+    let mut existing_notes = HashMap::new();
     {
         let mut stmt = tx
-            .prepare("SELECT id FROM items WHERE type = 'note'")
+            .prepare(
+                "SELECT i.id, i.customTitle, i.filePath, i.updatedAt, i.contentHash, COUNT(f.id)
+                 FROM items i
+                 LEFT JOIN flashcards f ON f.item_id = i.id
+                 WHERE i.type = 'note'
+                 GROUP BY i.id, i.customTitle, i.filePath, i.updatedAt, i.contentHash",
+            )
             .map_err(|error| error.to_string())?;
         let rows = stmt
-            .query_map([], |row| row.get::<_, String>(0))
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    NoteSnapshot {
+                        title: row.get::<_, Option<String>>(1)?.unwrap_or_else(|| row.get::<_, String>(0).unwrap_or_default()),
+                        file_path: row.get(2)?,
+                        updated_at: row.get(3)?,
+                        content_hash: row.get(4)?,
+                        card_count: row.get::<_, i64>(5)?.max(0) as usize,
+                    },
+                ))
+            })
             .map_err(|error| error.to_string())?;
         for row in rows {
-            existing_note_ids.insert(row.map_err(|error| error.to_string())?);
+            let (id, snapshot) = row.map_err(|error| error.to_string())?;
+            existing_notes.insert(id, snapshot);
         }
     }
 
-    let scanned_item_ids: HashSet<String> = parsed_notebooks
+    let existing_note_ids: HashSet<String> = existing_notes.keys().cloned().collect();
+    let scanned_item_ids: HashSet<String> = notebook_files
         .iter()
         .map(|notebook| notebook.id.clone())
         .collect();
     let mut created = 0;
     let mut updated = 0;
     let mut removed = existing_note_ids.difference(&scanned_item_ids).count();
+    let mut scanned = 0;
     let mut item_summaries = Vec::new();
 
     for removed_id in existing_note_ids.difference(&scanned_item_ids) {
@@ -433,21 +462,73 @@ pub fn sync_flashcards_from_root(conn: &mut Connection, root_dir: &str) -> Resul
             .map_err(|error| error.to_string())?;
     }
 
-    for notebook in &parsed_notebooks {
+    for notebook_file in &notebook_files {
+        if let Some(snapshot) = existing_notes.get(&notebook_file.id) {
+            let metadata_unchanged =
+                snapshot.file_path.as_deref() == Some(notebook_file.file_path.as_str()) &&
+                snapshot.updated_at == notebook_file.updated_at &&
+                snapshot.content_hash.is_some();
+            if metadata_unchanged {
+                scanned += snapshot.card_count;
+                item_summaries.push(SyncItemSummary {
+                    id: notebook_file.id.clone(),
+                    title: snapshot.title.clone(),
+                    card_count: snapshot.card_count,
+                });
+                continue;
+            }
+        }
+
+        let notebook = crate::parser::parse_markdown_notebook_file(notebook_file)?;
+
+        if let Some(snapshot) = existing_notes.get(&notebook.id) {
+            let content_unchanged =
+                snapshot.file_path.as_deref() == Some(notebook.file_path.as_str()) &&
+                snapshot.content_hash.as_deref() == Some(notebook.content_hash.as_str());
+            if content_unchanged {
+                tx.execute(
+                    "UPDATE items
+                     SET customTitle = ?2,
+                         previewText = ?3,
+                         filePath = ?4,
+                         updatedAt = ?5,
+                         contentHash = ?6
+                     WHERE id = ?1",
+                    params![
+                        notebook.id,
+                        notebook.title,
+                        notebook.preview_text,
+                        notebook.file_path,
+                        notebook.updated_at,
+                        notebook.content_hash,
+                    ],
+                ).map_err(|error| error.to_string())?;
+                scanned += snapshot.card_count;
+                item_summaries.push(SyncItemSummary {
+                    id: notebook.id.clone(),
+                    title: notebook.title.clone(),
+                    card_count: snapshot.card_count,
+                });
+                continue;
+            }
+        }
+
         tx.execute(
-            "INSERT INTO items (id, type, customTitle, previewText, filePath, status, createdAt, updatedAt)
-             VALUES (?1, 'note', ?2, ?3, ?4, 'pending', ?5, ?6)
+            "INSERT INTO items (id, type, customTitle, previewText, filePath, contentHash, status, createdAt, updatedAt)
+             VALUES (?1, 'note', ?2, ?3, ?4, ?5, 'pending', ?6, ?7)
              ON CONFLICT(id) DO UPDATE SET
                 type = 'note',
                 customTitle = excluded.customTitle,
                 previewText = excluded.previewText,
                 filePath = excluded.filePath,
+                contentHash = excluded.contentHash,
                 updatedAt = excluded.updatedAt",
             params![
                 notebook.id,
                 notebook.title,
                 notebook.preview_text,
                 notebook.file_path,
+                notebook.content_hash,
                 notebook.updated_at,
                 notebook.updated_at
             ],
@@ -535,6 +616,7 @@ pub fn sync_flashcards_from_root(conn: &mut Connection, root_dir: &str) -> Resul
             title: notebook.title.clone(),
             card_count: notebook.cards.len(),
         });
+        scanned += notebook.cards.len();
     }
 
     tx.execute(
@@ -569,7 +651,6 @@ pub fn sync_flashcards_from_root(conn: &mut Connection, root_dir: &str) -> Resul
         [],
     ).map_err(|error| error.to_string())?;
 
-    let scanned = parsed_notebooks.iter().map(|notebook| notebook.cards.len()).sum();
     tx.commit().map_err(|error| error.to_string())?;
     Ok(SyncSummary {
         scanned,
@@ -1579,6 +1660,7 @@ fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
             customTitle TEXT,
             previewText TEXT,
             filePath TEXT UNIQUE,
+            contentHash TEXT,
             tags TEXT,
             status TEXT NOT NULL DEFAULT 'pending',
             createdAt INTEGER NOT NULL,
@@ -1716,6 +1798,7 @@ fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
     ensure_column(conn, "schedules", "task_id", "TEXT REFERENCES tasks(id) ON DELETE SET NULL")?;
     ensure_column(conn, "schedules", "knowledge_ref_type", "TEXT")?;
     ensure_column(conn, "schedules", "knowledge_ref_id", "TEXT")?;
+    ensure_column(conn, "items", "contentHash", "TEXT")?;
     ensure_column(conn, "flashcards", "outline_id", "TEXT REFERENCES notebook_outline_nodes(id) ON DELETE SET NULL")?;
     ensure_column(conn, "tasks", "manual_progress", "INTEGER NOT NULL DEFAULT 0")?;
     ensure_column(conn, "notebook_outline_nodes", "updated_at", "INTEGER NOT NULL DEFAULT 0")?;
@@ -2292,6 +2375,10 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM pragma_table_info('flashcards') WHERE name = 'outline_id'", [], |row| row.get(0))
             .unwrap();
         assert_eq!(outline_column_count, 1);
+        let content_hash_column_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM pragma_table_info('items') WHERE name = 'contentHash'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(content_hash_column_count, 1);
         let manual_progress_column_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM pragma_table_info('tasks') WHERE name = 'manual_progress'", [], |row| row.get(0))
             .unwrap();
@@ -2625,12 +2712,20 @@ mod tests {
         fs::write(notebook_dir.join("alpha.md"), "Alpha Q? :: Alpha A").unwrap();
 
         let mut conn = init_db(temp.path().join("db").to_str().unwrap()).unwrap();
-        sync_flashcards_from_root(&mut conn, notebook_dir.to_str().unwrap()).unwrap();
-        sync_flashcards_from_root(&mut conn, notebook_dir.to_str().unwrap()).unwrap();
+        let first = sync_flashcards_from_root(&mut conn, notebook_dir.to_str().unwrap()).unwrap();
+        let second = sync_flashcards_from_root(&mut conn, notebook_dir.to_str().unwrap()).unwrap();
 
+        assert_eq!(first.created, 1);
+        assert_eq!(second.created, 0);
+        assert_eq!(second.updated, 0);
+        assert_eq!(second.removed, 0);
         assert_eq!(
             conn.query_row("SELECT COUNT(*) FROM flashcards WHERE item_id = 'alpha'", [], |row| row.get::<_, i64>(0)).unwrap(),
             1
         );
+        let content_hash: Option<String> = conn
+            .query_row("SELECT contentHash FROM items WHERE id = 'alpha'", [], |row| row.get(0))
+            .unwrap();
+        assert!(content_hash.is_some());
     }
 }

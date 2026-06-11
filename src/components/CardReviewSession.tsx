@@ -26,20 +26,21 @@ const ratingOptions = [
 ];
 
 export default function CardReviewSession() {
-  const {
-    dueFlashcards,
-    allFlashcards,
-    items,
-    rateFlashcard,
-    syncFlashcards,
-    isLoading,
-    syncSummary,
-    selectedReviewItemId,
-    setSelectedReviewItemId,
-    selectedReviewOutlineId,
-    setSelectedReviewOutlineId,
-    outlines,
-  } = useChronosStore();
+  const dueFlashcards = useChronosStore((state) => state.dueFlashcards);
+  const allFlashcards = useChronosStore((state) => state.allFlashcards);
+  const items = useChronosStore((state) => state.items);
+  const outlines = useChronosStore((state) => state.outlines);
+  const rateFlashcard = useChronosStore((state) => state.rateFlashcard);
+  const syncFlashcards = useChronosStore((state) => state.syncFlashcards);
+  const loadDueFlashcards = useChronosStore((state) => state.loadDueFlashcards);
+  const loadAllFlashcards = useChronosStore((state) => state.loadAllFlashcards);
+  const isLoading = useChronosStore((state) => state.isLoading);
+  const syncSummary = useChronosStore((state) => state.syncSummary);
+  const syncError = useChronosStore((state) => state.syncError);
+  const selectedReviewItemId = useChronosStore((state) => state.selectedReviewItemId);
+  const setSelectedReviewItemId = useChronosStore((state) => state.setSelectedReviewItemId);
+  const selectedReviewOutlineId = useChronosStore((state) => state.selectedReviewOutlineId);
+  const setSelectedReviewOutlineId = useChronosStore((state) => state.setSelectedReviewOutlineId);
   const [showAnswer, setShowAnswer] = useState(false);
   const [currentCardId, setCurrentCardId] = useState<string | null>(null);
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
@@ -49,6 +50,10 @@ export default function CardReviewSession() {
   const [ratingStats, setRatingStats] = useState<Record<number, number>>({ 1: 0, 2: 0, 3: 0, 4: 0 });
   const language = useSettingsStore((state) => state.language);
   const t = (key: string, params?: Record<string, string | number>) => translate(language, key, params);
+
+  useEffect(() => {
+    void Promise.all([loadDueFlashcards(), loadAllFlashcards()]);
+  }, [loadAllFlashcards, loadDueFlashcards]);
 
   const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   
@@ -660,7 +665,7 @@ export default function CardReviewSession() {
           ) : null}
         </section>
 
-        <section className={`rounded-lg border p-3 shadow-sm ${scanStatus?.startsWith(t("review.syncFailed", { message: "" })) ? "border-[#f0c9c1] bg-[#fffaf5]" : "border-[#d9d2c3] bg-white"}`}>
+        <section className={`rounded-lg border p-3 shadow-sm ${(scanStatus?.startsWith(t("review.syncFailed", { message: "" })) || syncError) ? "border-[#f0c9c1] bg-[#fffaf5]" : "border-[#d9d2c3] bg-white"}`}>
           <h3 className="mb-2 flex items-center gap-2 text-xs font-black text-[#647067]">
             <ListChecks size={14} />
             {t("review.syncStatus")}
@@ -686,9 +691,9 @@ export default function CardReviewSession() {
           ) : (
             <p className="text-xs font-semibold text-[#8a938c]">{t("review.noSyncSummary")}</p>
           )}
-          {scanStatus ? (
-            <p className={`mt-2 rounded-md px-2 py-1.5 text-xs font-bold ${scanStatus.startsWith(t("review.syncFailed", { message: "" })) ? "bg-[#fce8e6] text-[#b04b4b]" : "bg-[#f3f8f6] text-[#2f6f73]"}`}>
-              {scanStatus}
+          {scanStatus || syncError ? (
+            <p className={`mt-2 rounded-md px-2 py-1.5 text-xs font-bold ${(scanStatus?.startsWith(t("review.syncFailed", { message: "" })) || syncError) ? "bg-[#fce8e6] text-[#b04b4b]" : "bg-[#f3f8f6] text-[#2f6f73]"}`}>
+              {scanStatus ?? t("review.syncFailed", { message: syncError ?? "" })}
             </p>
           ) : null}
           <div className="mt-3 flex items-center gap-2 border-t border-[#eee8dc] pt-2 text-[11px] font-semibold text-[#8a938c]">

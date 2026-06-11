@@ -61,6 +61,7 @@ interface ChronosState {
   }>;
   reviewPool: ReviewPool;
   syncSummary: SyncSummary | null;
+  syncError: string | null;
   selectedReviewItemId: string | null;
   selectedReviewOutlineId: string | null;
   whiteboardSelection: string | null;
@@ -109,6 +110,7 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
     title: "FSRS Review",
   },
   syncSummary: null,
+  syncError: null,
   selectedReviewItemId: null,
   selectedReviewOutlineId: null,
   whiteboardSelection: null,
@@ -231,15 +233,20 @@ export const useChronosStore = create<ChronosState>((set, get) => ({
   },
 
   async syncFlashcards(rootDir) {
-    set({ isLoading: true });
+    set({ isLoading: true, syncError: null });
     try {
       const count = await scanAndSyncFlashcards(rootDir);
-      set({ syncSummary: count });
+      set({ syncSummary: count, syncError: null });
       await get().loadDueFlashcards();
       await get().loadAllFlashcards();
       await get().loadItems();
       await get().loadTasks();
       return count;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      set({ syncError: message });
+      console.error("failed to sync flashcards:", error);
+      throw error;
     } finally {
       set({ isLoading: false });
     }
