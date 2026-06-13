@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- EN: Consolidated app icon assets so the dev-used `src/assets/icon.png` is the single source image and Windows bundles reference only the regenerated `src-tauri/icons/icon.ico`.
+- ZH: 收敛应用图标资产：以 dev 实际使用的 `src/assets/icon.png` 作为唯一源图，Windows 打包仅引用重新生成的 `src-tauri/icons/icon.ico`。
 - EN: Changed app bootstrap to load due flashcards first and defer full flashcard history loading until the Review workspace is mounted.
 - ZH: 调整应用启动流程为优先加载到期闪卡，并将全量闪卡历史延迟到复习工作区挂载后加载。
 - EN: Changed App, Calendar, Review, and Whiteboard store subscriptions to use focused Zustand selectors instead of broad state destructuring.

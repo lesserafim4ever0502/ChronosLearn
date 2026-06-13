@@ -24,10 +24,10 @@
 
 - `src/App.tsx`: Main workspace layout, navigation, lazy workspace loading, due-card-first bootstrap, status bar, data protection panel actions, and focus overlay orchestration.
 - `src/App.tsx`: 主工作台布局、导航、工作区懒加载、优先加载到期卡片的启动流程、状态栏、数据保护面板操作和专注浮层编排。
-- `index.html` and `src/assets/icon.png`: Frontend title and favicon entrypoint for the browser/WebView shell.
-- `index.html` 与 `src/assets/icon.png`: 浏览器/WebView 壳使用的前端标题与 favicon 入口。
-- `src/assets/`: Application icon and related image assets.
-- `src/assets/`: 应用图标及相关图片资源文件夹。
+- `index.html` and `src/assets/icon.png`: Frontend title, favicon entrypoint, and single source image for the app icon.
+- `index.html` 与 `src/assets/icon.png`: 前端标题、favicon 入口，以及应用图标的唯一源图。
+- `src-tauri/icons/icon.ico`: Windows bundle icon regenerated from `src/assets/icon.png`.
+- `src-tauri/icons/icon.ico`: 由 `src/assets/icon.png` 重新生成的 Windows 打包图标。
 - `src/components/SettingsPanel.tsx`: Settings workspace for language, theme, reminders, data protection, integrations, and diagnostics.
 - `src/components/SettingsPanel.tsx`: 设置工作区，覆盖语言、主题、提醒、数据保护、集成与诊断选项。
 - `src/i18n/index.ts`: Lightweight Chinese/English dictionary and translation helper for app shell and settings UI.

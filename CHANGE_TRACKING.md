@@ -1,5 +1,34 @@
 # Change Tracking
 
+Timestamp: 2026-06-13 22:29:25 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00.
+
+## Metrics Only
+
+- `CHANGELOG.md`: L1-307 -> L1-309 (+2 -0).
+- `CODEMAP.md`: L1-50 -> L1-50 (+4 -4).
+- `src-tauri/tauri.conf.json`: L1-40 -> L1-36 (+0 -4).
+- `public/tauri.svg`: removed L1-6 -> L0 (+0 -6).
+- `src/assets/icon-clean.png`: removed binary asset, line metrics not applicable, numstat `- -`.
+- `src/assets/icon-old.png`: removed binary asset, line metrics not applicable, numstat `- -`.
+- `src/assets/icon-remove-bg.png`: removed binary asset, line metrics not applicable, numstat `- -`.
+- `src/assets/tmp_chronoslearn_window_only.png`: removed binary asset, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/32x32.png`: removed binary asset, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/64x64.png`: removed binary asset, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/128x128.png`: removed binary asset, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/128x128@2x.png`: removed binary asset, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/icon.png`: removed binary asset, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/icon.icns`: removed binary asset, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/Square*.png` and `src-tauri/icons/StoreLogo.png`: removed generated Appx assets, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/android/mipmap-anydpi-v26/ic_launcher.xml`: removed L1-5 -> L0 (+0 -5).
+- `src-tauri/icons/android/values/ic_launcher_background.xml`: removed L1-4 -> L0 (+0 -4).
+- `src-tauri/icons/android/**/ic_launcher*.png`: removed generated Android assets, line metrics not applicable, numstat `- -`.
+- `src-tauri/icons/ios/AppIcon-*.png`: removed generated iOS assets, line metrics not applicable, numstat `- -`.
+- `CHANGE_TRACKING.md`: L1-491 -> L1-513 (+22 -0).
+
+---
+
 Timestamp: 2026-06-10 20:04:59 CST (UTC+08:00)
 
 Realtime source checked: web search for Beijing current time and UTC+08:00 clock.
