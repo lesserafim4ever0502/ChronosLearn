@@ -233,6 +233,48 @@ button {
   opacity: 0.55;
 }
 
+.settings-path-control {
+  display: flex;
+  min-width: 0;
+  width: min(560px, 100%);
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-path-input {
+  min-width: 0;
+  flex: 1;
+  border-radius: 6px;
+  border: 1px solid var(--chronos-border);
+  background: var(--chronos-surface);
+  color: var(--chronos-text);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 8px 10px;
+  outline: none;
+}
+
+.settings-path-input:focus {
+  border-color: color-mix(in srgb, var(--chronos-accent) 55%, var(--chronos-border));
+  box-shadow: 0 0 0 3px var(--chronos-accent-soft);
+}
+
+@media (max-width: 720px) {
+  .settings-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .settings-row > :last-child {
+    justify-self: stretch;
+  }
+
+  .settings-path-control {
+    width: 100%;
+  }
+}
+
 .settings-toggle {
   display: inline-flex;
   align-items: center;

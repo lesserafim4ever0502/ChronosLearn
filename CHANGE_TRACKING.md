@@ -1,5 +1,64 @@
 # Change Tracking
 
+Timestamp: 2026-06-14 10:49:08 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00.
+
+## Metrics Only
+
+- `README.md`: L1-79 -> L1-85 (+10 -2).
+- `CODEMAP.md`: L1-50 -> L1-52 (+10 -8).
+- `CHANGELOG.md`: L1-309 -> L1-315 (+6 -0).
+- `src/App.css`: L1-793 -> L1-835 (+42 -0).
+- `src/App.tsx`: L1-620 -> L1-621 (+4 -3).
+- `src/components/CardReviewSession.tsx`: L1-675 -> L1-676 (+1 -0).
+- `src/components/SettingsPanel.tsx`: L1-261 -> L1-305 (+48 -3).
+- `src/i18n/index.ts`: L1-607 -> L1-621 (+20 -6).
+- `src/store/useSettingsStore.ts`: L1-62 -> L1-71 (+10 -1).
+- `src/utils/tauriBridge.ts`: L1-555 -> L1-557 (+2 -0).
+- `src-tauri/src/database.rs`: L1-2499 -> L1-2531 (+55 -20).
+- `src-tauri/src/ipc_server.rs`: L1-158 -> L1-171 (+15 -2).
+- `src-tauri/src/lib.rs`: L1-59 -> L1-61 (+2 -0).
+- `src-tauri/src/main.rs`: L1-4 -> L1-48 (+53 -0).
+- `CHANGE_TRACKING.md`: L1-540 -> L1-560 (+20 -0).
+
+---
+
+Timestamp: 2026-06-14 10:40:06 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00.
+
+## Metrics Only
+
+- `README.md`: L1-79 -> L1-83 (+6 -2).
+- `CODEMAP.md`: L1-50 -> L1-52 (+10 -8).
+- `CHANGELOG.md`: L1-309 -> L1-313 (+4 -0).
+- `src/App.css`: L1-793 -> L1-835 (+42 -0).
+- `src/App.tsx`: L1-620 -> L1-621 (+4 -3).
+- `src/components/SettingsPanel.tsx`: L1-261 -> L1-296 (+37 -2).
+- `src/i18n/index.ts`: L1-607 -> L1-617 (+16 -6).
+- `src/store/useSettingsStore.ts`: L1-62 -> L1-71 (+10 -1).
+- `src-tauri/src/database.rs`: L1-2499 -> L1-2513 (+29 -15).
+- `src-tauri/src/ipc_server.rs`: L1-158 -> L1-171 (+15 -2).
+- `src-tauri/src/lib.rs`: L1-59 -> L1-61 (+2 -0).
+- `src-tauri/src/main.rs`: L1-4 -> L1-48 (+53 -0).
+- `CHANGE_TRACKING.md`: L1-523 -> L1-541 (+18 -0).
+
+---
+
+Timestamp: 2026-06-14 10:18:51 CST (UTC+08:00)
+
+Realtime source checked: web time lookup for UTC+08:00.
+
+## Metrics Only
+
+- `CHANGELOG.md`: L1-309 -> L1-311 (+2 -0).
+- `CODEMAP.md`: L1-50 -> L1-52 (+2 -0).
+- `src-tauri/src/main.rs`: L1-4 -> L1-48 (+53 -0).
+- `CHANGE_TRACKING.md`: L1-515 -> L1-525 (+10 -0).
+
+---
+
 Timestamp: 2026-06-13 22:29:25 CST (UTC+08:00)
 
 Realtime source checked: web time lookup for UTC+08:00.

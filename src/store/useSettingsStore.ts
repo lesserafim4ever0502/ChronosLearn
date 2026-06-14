@@ -13,6 +13,7 @@ interface AppSettingsState {
   scheduleReminders: boolean;
   reviewReminders: boolean;
   autoSyncNotebook: boolean;
+  dataRoot: string;
   compactMode: boolean;
   performanceDiagnostics: boolean;
   setLanguage: (language: Locale) => void;
@@ -22,6 +23,7 @@ interface AppSettingsState {
   setScheduleReminders: (enabled: boolean) => void;
   setReviewReminders: (enabled: boolean) => void;
   setAutoSyncNotebook: (enabled: boolean) => void;
+  setDataRoot: (dataRoot: string) => void;
   setCompactMode: (enabled: boolean) => void;
   setPerformanceDiagnostics: (enabled: boolean) => void;
   resetSettings: () => void;
@@ -35,6 +37,7 @@ const defaultSettings = {
   scheduleReminders: true,
   reviewReminders: true,
   autoSyncNotebook: true,
+  dataRoot: "chronos_data",
   compactMode: false,
   performanceDiagnostics: true,
 };
@@ -50,16 +53,22 @@ export const useSettingsStore = create<AppSettingsState>()(
       setScheduleReminders: (scheduleReminders) => set({ scheduleReminders }),
       setReviewReminders: (reviewReminders) => set({ reviewReminders }),
       setAutoSyncNotebook: (autoSyncNotebook) => set({ autoSyncNotebook }),
+      setDataRoot: (dataRoot) => set({ dataRoot: normalizeDataRoot(dataRoot) }),
       setCompactMode: (compactMode) => set({ compactMode }),
       setPerformanceDiagnostics: (performanceDiagnostics) => set({ performanceDiagnostics }),
       resetSettings: () => set(defaultSettings),
     }),
     {
       name: "chronoslearn.settings",
-      version: 2,
+      version: 3,
     },
   ),
 );
+
+export function normalizeDataRoot(dataRoot: string) {
+  const trimmed = dataRoot.trim();
+  return trimmed.length > 0 ? trimmed : defaultSettings.dataRoot;
+}
 
 export function resolveThemeMode(theme: ThemeMode) {
   if (theme !== "system") return theme;

@@ -1,9 +1,11 @@
-import { Bell, Database, Languages, Moon, RefreshCcw, RotateCcw, ShieldCheck, SlidersHorizontal, Sun, Wrench } from "lucide-react";
+import { Bell, Database, FolderOpen, Languages, Moon, RefreshCcw, RotateCcw, ShieldCheck, SlidersHorizontal, Sun, Wrench } from "lucide-react";
+import { openPath } from "@tauri-apps/plugin-opener";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { DataProtectionStatus } from "../utils/tauriBridge";
 import type { Locale } from "../i18n";
 import { translate } from "../i18n";
-import { useSettingsStore, type StartupView, type ThemeMode } from "../store/useSettingsStore";
+import { normalizeDataRoot, useSettingsStore, type StartupView, type ThemeMode } from "../store/useSettingsStore";
 
 interface SettingsPanelProps {
   dataStatus: DataProtectionStatus | null;
@@ -27,6 +29,7 @@ export default function SettingsPanel({
     scheduleReminders,
     reviewReminders,
     autoSyncNotebook,
+    dataRoot,
     compactMode,
     performanceDiagnostics,
     setLanguage,
@@ -35,16 +38,34 @@ export default function SettingsPanel({
     setScheduleReminders,
     setReviewReminders,
     setAutoSyncNotebook,
+    setDataRoot,
     setCompactMode,
     setPerformanceDiagnostics,
     resetSettings,
   } = useSettingsStore();
   const t = (key: string) => translate(language, key);
+  const [draftDataRoot, setDraftDataRoot] = useState(dataRoot);
+
+  useEffect(() => {
+    setDraftDataRoot(dataRoot);
+  }, [dataRoot]);
 
   const handleResetSettings = () => {
     if (window.confirm(t("settings.resetConfirm"))) {
       resetSettings();
     }
+  };
+
+  const handleApplyDataRoot = () => {
+    const nextDataRoot = normalizeDataRoot(draftDataRoot);
+    if (!window.confirm(t("settings.dataRootConfirm"))) return;
+    setDataRoot(nextDataRoot);
+    window.setTimeout(() => window.location.reload(), 120);
+  };
+
+  const handleOpenNotebookDir = async () => {
+    if (!dataStatus?.notebook_dir) return;
+    await openPath(dataStatus.notebook_dir);
   };
 
   return (
@@ -117,7 +138,28 @@ export default function SettingsPanel({
           <SectionTitle icon={<ShieldCheck size={16} />} title={t("settings.dataProtection")} />
           <p className="settings-hint">{t("settings.dataProtectionHint")}</p>
           <div className="settings-list mt-3">
+            <SettingRow icon={<FolderOpen size={16} />} label={t("settings.dataRoot")} scope={t("settings.scope.global")} scopeType="global">
+              <div className="settings-path-control">
+                <input
+                  aria-label={t("settings.dataRoot")}
+                  className="settings-path-input"
+                  onChange={(event) => setDraftDataRoot(event.target.value)}
+                  placeholder={t("settings.dataRootPlaceholder")}
+                  value={draftDataRoot}
+                />
+                <button
+                  className="settings-action"
+                  disabled={normalizeDataRoot(draftDataRoot) === normalizeDataRoot(dataRoot)}
+                  onClick={handleApplyDataRoot}
+                  type="button"
+                >
+                  {t("settings.applyDataRoot")}
+                </button>
+              </div>
+            </SettingRow>
             <MetricRow label={t("db.schema")} value={dataStatus ? `${dataStatus.schema_version}/${dataStatus.latest_schema_version}` : t("db.loading")} />
+            <MetricRow label={t("settings.activeDataRoot")} value={dataStatus?.data_dir ?? t("db.loading")} />
+            <MetricRow label={t("settings.notebookImportDir")} value={dataStatus?.notebook_dir ?? t("db.loading")} />
             <MetricRow label={t("db.integrity")} value={dataStatus ? (dataStatus.integrity_ok ? t("db.integrity.ok") : t("db.integrity.bad")) : t("db.loading")} />
             <MetricRow label={t("db.backups")} value={dataStatus ? `${dataStatus.backup_count}${t("db.countSuffix")}` : t("db.loading")} />
             <MetricRow label={t("db.path")} value={dataStatus?.db_path ?? t("db.loading")} />
@@ -131,6 +173,9 @@ export default function SettingsPanel({
             <button className="settings-action settings-action-warn" disabled={dataActionBusy !== null || !dataStatus?.latest_backup} onClick={onRestoreLatestBackup} type="button">
               {dataActionBusy === "restore" ? t("db.restoring") : t("db.restoreLatest")}
             </button>
+            <button className="settings-action" disabled={!dataStatus?.notebook_dir} onClick={handleOpenNotebookDir} type="button">
+              {t("settings.openNotebookDir")}
+            </button>
           </div>
           {dataActionMessage ? <p className="settings-message">{dataActionMessage}</p> : null}
         </section>
@@ -138,7 +183,7 @@ export default function SettingsPanel({
         <section className="settings-section">
           <SectionTitle icon={<Database size={16} />} title={t("settings.integrations")} />
           <div className="settings-list">
-            <MetricRow label={t("settings.notebookRoot")} value="notebook" />
+            <MetricRow label={t("settings.notebookRoot")} value={dataStatus?.notebook_dir ?? t("db.loading")} />
             <SettingRow icon={<RefreshCcw size={16} />} label={t("settings.autoSyncNotebook")} scope={t("settings.scope.global")} scopeType="global">
               <Toggle checked={autoSyncNotebook} onChange={setAutoSyncNotebook} t={t} />
             </SettingRow>

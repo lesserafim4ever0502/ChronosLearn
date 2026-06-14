@@ -95,6 +95,7 @@ export interface DataBackupEntry {
 
 export interface DataProtectionStatus {
   data_dir: string;
+  notebook_dir: string;
   db_path: string;
   schema_version: number;
   latest_schema_version: number;
@@ -276,6 +277,7 @@ export async function initDatabase(dbDir: string) {
 export async function getDataProtectionStatus(): Promise<DataProtectionStatus> {
   return invokeWithMock("get_data_protection_status", {}, {
     data_dir: "chronos_data",
+    notebook_dir: "chronos_data/notebook",
     db_path: "chronos_data/metadata.db",
     schema_version: 1,
     latest_schema_version: 1,

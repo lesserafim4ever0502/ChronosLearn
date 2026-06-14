@@ -9,10 +9,12 @@
 
 ## Rust Backend / Rust 后端
 
-- `src-tauri/src/lib.rs`: Tauri builder, managed app state, command registration, and Named Pipe startup.
-- `src-tauri/src/lib.rs`: Tauri builder、托管状态、命令注册和 Named Pipe 启动。
-- `src-tauri/src/database.rs`: SQLite WAL schema, protected schema migrations, migration backups, integrity checks, schedule persistence, planning rules, rule materialization, work sessions, month summaries, daily recommendations, content-hashed incremental notebook mirror sync, flashcard queries, whiteboard graph metadata, and cleanup tests.
-- `src-tauri/src/database.rs`: SQLite WAL 建表、受保护 schema 迁移、迁移备份、完整性检查、日程持久化、规划规则、规则物化、执行记录、月摘要、每日推荐、带内容哈希的 notebook 增量镜像同步、闪卡查询、白板图谱元数据和清理测试。
+- `src-tauri/src/lib.rs`: Tauri builder, managed database path state, command registration, and Named Pipe startup.
+- `src-tauri/src/lib.rs`: Tauri builder、受管数据库路径状态、命令注册和 Named Pipe 启动。
+- `src-tauri/src/main.rs`: Desktop binary entrypoint with Windows single-instance mutex guarding before app startup.
+- `src-tauri/src/main.rs`: 桌面二进制入口，在应用启动前通过 Windows 命名互斥锁进行单实例保护。
+- `src-tauri/src/database.rs`: SQLite WAL schema, configurable data directory resolution, managed `notebook/` import folder creation, protected schema migrations, migration backups, integrity checks, schedule persistence, planning rules, rule materialization, work sessions, month summaries, daily recommendations, content-hashed incremental notebook mirror sync, flashcard queries, whiteboard graph metadata, and cleanup tests.
+- `src-tauri/src/database.rs`: SQLite WAL 建表、可配置数据目录解析、受管 `notebook/` 导入目录创建、受保护 schema 迁移、迁移备份、完整性检查、日程持久化、规划规则、规则物化、执行记录、月摘要、每日推荐、带内容哈希的 notebook 增量镜像同步、闪卡查询、白板图谱元数据和清理测试。
 - `src-tauri/src/parser.rs`: Markdown `::` and `==cloze==` flashcard parser with notebook metadata extraction, content hashing, sample-file exclusion, dev-safe path resolution, and unit tests.
 - `src-tauri/src/parser.rs`: Markdown `::` 与 `==cloze==` 闪卡解析器，包含笔记元数据提取、内容哈希、示例文件排除、开发模式路径解析与单元测试。
 - `src-tauri/src/fsrs_engine.rs`: Rust-side background scheduling command for card review updates.
@@ -28,12 +30,12 @@
 - `index.html` 与 `src/assets/icon.png`: 前端标题、favicon 入口，以及应用图标的唯一源图。
 - `src-tauri/icons/icon.ico`: Windows bundle icon regenerated from `src/assets/icon.png`.
 - `src-tauri/icons/icon.ico`: 由 `src/assets/icon.png` 重新生成的 Windows 打包图标。
-- `src/components/SettingsPanel.tsx`: Settings workspace for language, theme, reminders, data protection, integrations, and diagnostics.
-- `src/components/SettingsPanel.tsx`: 设置工作区，覆盖语言、主题、提醒、数据保护、集成与诊断选项。
+- `src/components/SettingsPanel.tsx`: Settings workspace for language, theme, reminders, data directory selection, visible card import folder access, data protection, integrations, and diagnostics.
+- `src/components/SettingsPanel.tsx`: 设置工作区，覆盖语言、主题、提醒、数据目录选择、可见知识卡片导入目录入口、数据保护、集成与诊断选项。
 - `src/i18n/index.ts`: Lightweight Chinese/English dictionary and translation helper for app shell and settings UI.
 - `src/i18n/index.ts`: 轻量中英文词典与翻译 helper，用于应用壳与设置界面。
-- `src/store/useSettingsStore.ts`: Persisted Zustand settings store for language, theme, startup view, reminders, density, and diagnostics.
-- `src/store/useSettingsStore.ts`: 持久化 Zustand 设置状态，管理语言、主题、启动视图、提醒、密度和诊断开关。
+- `src/store/useSettingsStore.ts`: Persisted Zustand settings store for language, theme, startup view, reminders, active data directory, density, and diagnostics.
+- `src/store/useSettingsStore.ts`: 持久化 Zustand 设置状态，管理语言、主题、启动视图、提醒、当前数据目录、密度和诊断开关。
 - `src/components/icons.tsx`: Custom minimalist line SVG icon collection (TaskIcon, PomodoroIcon, SrsIcon).
 - `src/components/icons.tsx`: 纯手工绘制的 React 极简线条 SVG 图标库。
 - `src/components/CalendarGrid.tsx`: Day/week time block grid, retrospective month review view, outline-level daily review recommendations, daily-rule promotion controls, task pool filtering, pure overlap-layout integration, and uncontrolled pointer drag behavior.

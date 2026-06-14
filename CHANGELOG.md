@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- EN: Fixed installed Windows builds opening multiple app windows by adding a native single-instance guard before Tauri startup.
+- ZH: 修复 Windows 安装版可重复启动并无限多开窗口的问题：在 Tauri 启动前加入原生命名互斥锁单实例保护。
 - EN: Fixed notebook sync observability by storing sync failures in Zustand state and surfacing them in the Review workspace status panel.
 - ZH: 修复 notebook 同步失败只进入控制台的问题：同步错误会写入 Zustand 状态，并在复习工作区状态面板中可见。
 - EN: Fixed dark mode button hover contrast issue on calendar mode switchers, sidebars, and global active controls; updated `--chronos-hover` and added overrides.
@@ -47,6 +49,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- EN: Added a Settings data directory option so users can choose where the SQLite database, WAL sidecars, backups, and exports are stored.
+- ZH: 新增设置页数据目录选项，用户可指定 SQLite 数据库、WAL 辅助文件、备份和导出的存放位置。
+- EN: Added a visible managed `notebook/` import folder under the active data directory, plus a Settings button to open it for Markdown card imports.
+- ZH: 在当前数据目录下新增可见的受管 `notebook/` 导入文件夹，并在设置页提供打开按钮，用于导入 Markdown 知识卡片。
 - EN: Added `items.contentHash` schema v2 support and incremental notebook mirror sync that skips unchanged Markdown files.
 - ZH: 新增 `items.contentHash` schema v2 支持，并为 notebook 镜像同步加入跳过未变化 Markdown 文件的增量同步能力。
 - EN: Added pure utility modules for calendar schedule overlap layout, whiteboard graph construction, and dev-browser mock persistence.

@@ -117,6 +117,7 @@ pub struct DataBackupEntry {
 #[derive(Debug, Clone, Serialize)]
 pub struct DataProtectionStatus {
     pub data_dir: String,
+    pub notebook_dir: String,
     pub db_path: String,
     pub schema_version: i64,
     pub latest_schema_version: i64,
@@ -198,34 +199,38 @@ pub struct DailyRecommendation {
 #[tauri::command]
 pub fn init_database(db_dir: String, state: State<'_, AppState>) -> Result<String, String> {
     let conn = init_db(&db_dir).map_err(|error| error.to_string())?;
-    let db_path = resolve_db_dir(&db_dir)
-        .map_err(|error| error.to_string())?
-        .join(DATABASE_FILE_NAME);
+    let resolved_dir = resolve_db_dir(&db_dir).map_err(|error| error.to_string())?;
+    ensure_notebook_dir(&resolved_dir).map_err(|error| error.to_string())?;
+    let db_path = resolved_dir.join(DATABASE_FILE_NAME);
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;
     *guard = Some(conn);
+    let mut active_dir = state.db_dir.lock().map_err(|error| error.to_string())?;
+    *active_dir = db_dir;
     Ok(db_path.to_string_lossy().to_string())
 }
 
 #[tauri::command]
 pub fn get_data_protection_status(state: State<'_, AppState>) -> Result<DataProtectionStatus, String> {
+    let db_dir = active_db_dir(&state)?;
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;
     if guard.is_none() {
-        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+        *guard = Some(init_db(&db_dir).map_err(|error| error.to_string())?);
     }
     let conn = guard.as_ref().ok_or("database is not initialized")?;
-    data_protection_status(conn)
+    data_protection_status(conn, &db_dir)
 }
 
 #[tauri::command]
 pub fn create_data_export(state: State<'_, AppState>) -> Result<DataExportResult, String> {
+    let active_dir = active_db_dir(&state)?;
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;
     if guard.is_none() {
-        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+        *guard = Some(init_db(&active_dir).map_err(|error| error.to_string())?);
     }
     let conn = guard.as_ref().ok_or("database is not initialized")?;
     checkpoint_wal(conn).map_err(|error| error.to_string())?;
 
-    let db_dir = resolve_db_dir(DEFAULT_DB_DIR)?;
+    let db_dir = resolve_db_dir(&active_dir)?;
     let created_at = now_millis();
     let export_dir = db_dir.join("exports").join(format!("manual-export-{created_at}"));
     fs::create_dir_all(&export_dir).map_err(|error| error.to_string())?;
@@ -239,22 +244,24 @@ pub fn create_data_export(state: State<'_, AppState>) -> Result<DataExportResult
 
 #[tauri::command]
 pub fn list_data_backups(state: State<'_, AppState>) -> Result<Vec<DataBackupEntry>, String> {
+    let db_dir = active_db_dir(&state)?;
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;
     if guard.is_none() {
-        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+        *guard = Some(init_db(&db_dir).map_err(|error| error.to_string())?);
     }
     let conn = guard.as_ref().ok_or("database is not initialized")?;
-    list_backup_entries(conn)
+    list_backup_entries(conn, &db_dir)
 }
 
 #[tauri::command]
 pub fn restore_data_backup(backup_path: String, state: State<'_, AppState>) -> Result<String, String> {
+    let active_dir = active_db_dir(&state)?;
     let source_dir = PathBuf::from(&backup_path);
     if !source_dir.join(DATABASE_FILE_NAME).exists() {
         return Err("backup does not contain metadata.db".to_string());
     }
 
-    let db_dir = resolve_db_dir(DEFAULT_DB_DIR)?;
+    let db_dir = resolve_db_dir(&active_dir)?;
     ensure_restore_source_is_allowed(&db_dir, &source_dir)?;
 
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;
@@ -269,7 +276,7 @@ pub fn restore_data_backup(backup_path: String, state: State<'_, AppState>) -> R
     *guard = None;
 
     restore_database_files(&source_dir, &db_dir)?;
-    *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+    *guard = Some(init_db(&active_dir).map_err(|error| error.to_string())?);
     Ok(safety_backup.to_string_lossy().to_string())
 }
 
@@ -379,12 +386,14 @@ pub fn upsert_schedule(input: ScheduleInput, state: State<'_, AppState>) -> Resu
 
 #[tauri::command]
 pub fn scan_and_sync_flashcards(root_dir: String, state: State<'_, AppState>) -> Result<SyncSummary, String> {
+    let db_dir = active_db_dir(&state)?;
     let mut guard = state.db.lock().map_err(|error| error.to_string())?;
     if guard.is_none() {
-        *guard = Some(init_db(DEFAULT_DB_DIR).map_err(|error| error.to_string())?);
+        *guard = Some(init_db(&db_dir).map_err(|error| error.to_string())?);
     }
     let conn = guard.as_mut().ok_or("database is not initialized")?;
-    sync_flashcards_from_root(conn, &root_dir)
+    let scan_root = resolve_notebook_scan_root(&db_dir, &root_dir)?;
+    sync_flashcards_from_root(conn, &scan_root.to_string_lossy())
 }
 
 pub fn sync_flashcards_from_root(conn: &mut Connection, root_dir: &str) -> Result<SyncSummary, String> {
@@ -1281,6 +1290,8 @@ pub fn init_db(db_dir: &str) -> rusqlite::Result<Connection> {
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
     fs::create_dir_all(&resolved_dir)
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
+    ensure_notebook_dir(&resolved_dir)
+        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
     let db_path = resolved_dir.join(DATABASE_FILE_NAME);
     let db_file_existed = db_path.exists();
     let conn = Connection::open(db_path)?;
@@ -1308,6 +1319,29 @@ fn resolve_db_dir(db_dir: &str) -> Result<PathBuf, String> {
             .ok_or_else(|| "failed to resolve ChronosLearn app data directory".to_string())?;
         Ok(project_dirs.data_dir().join(requested))
     }
+}
+
+fn active_db_dir(state: &State<'_, AppState>) -> Result<String, String> {
+    state
+        .db_dir
+        .lock()
+        .map(|dir| dir.clone())
+        .map_err(|error| error.to_string())
+}
+
+fn ensure_notebook_dir(db_dir: &Path) -> Result<PathBuf, std::io::Error> {
+    let notebook_dir = db_dir.join("notebook");
+    fs::create_dir_all(&notebook_dir)?;
+    Ok(notebook_dir)
+}
+
+fn resolve_notebook_scan_root(active_dir: &str, root_dir: &str) -> Result<PathBuf, String> {
+    if root_dir.trim().is_empty() || root_dir == "notebook" {
+        let db_dir = resolve_db_dir(active_dir)?;
+        return Ok(db_dir.join("notebook"));
+    }
+
+    Ok(PathBuf::from(root_dir))
 }
 
 fn initialize_protected_schema(
@@ -1472,16 +1506,17 @@ fn record_schema_migration(
     Ok(())
 }
 
-fn data_protection_status(conn: &Connection) -> Result<DataProtectionStatus, String> {
-    let db_dir = resolve_db_dir(DEFAULT_DB_DIR)?;
+fn data_protection_status(conn: &Connection, active_dir: &str) -> Result<DataProtectionStatus, String> {
+    let db_dir = resolve_db_dir(active_dir)?;
     let db_path = db_dir.join(DATABASE_FILE_NAME);
     let schema_version = current_schema_version(conn).map_err(|error| error.to_string())?;
     let integrity_ok = verify_database_integrity(conn).is_ok();
-    let backups = list_backup_entries(conn)?;
+    let backups = list_backup_entries(conn, active_dir)?;
     let latest_backup = backups.first().cloned();
 
     Ok(DataProtectionStatus {
         data_dir: db_dir.to_string_lossy().to_string(),
+        notebook_dir: db_dir.join("notebook").to_string_lossy().to_string(),
         db_path: db_path.to_string_lossy().to_string(),
         schema_version,
         latest_schema_version: LATEST_SCHEMA_VERSION,
@@ -1492,9 +1527,9 @@ fn data_protection_status(conn: &Connection) -> Result<DataProtectionStatus, Str
     })
 }
 
-fn list_backup_entries(conn: &Connection) -> Result<Vec<DataBackupEntry>, String> {
+fn list_backup_entries(conn: &Connection, active_dir: &str) -> Result<Vec<DataBackupEntry>, String> {
     let mut entries = migration_backup_entries(conn)?;
-    entries.extend(filesystem_backup_entries()?);
+    entries.extend(filesystem_backup_entries(active_dir)?);
     entries.sort_by(|left, right| right.created_at.cmp(&left.created_at));
     let mut seen_paths = HashSet::new();
     entries.retain(|entry| seen_paths.insert(entry.path.clone()));
@@ -1525,8 +1560,8 @@ fn migration_backup_entries(conn: &Connection) -> Result<Vec<DataBackupEntry>, S
         .map_err(|error| error.to_string())
 }
 
-fn filesystem_backup_entries() -> Result<Vec<DataBackupEntry>, String> {
-    let db_dir = resolve_db_dir(DEFAULT_DB_DIR)?;
+fn filesystem_backup_entries(active_dir: &str) -> Result<Vec<DataBackupEntry>, String> {
+    let db_dir = resolve_db_dir(active_dir)?;
     let mut entries = Vec::new();
 
     for (kind, root) in [

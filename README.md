@@ -72,7 +72,11 @@ cargo test
 
 ## Data Protection
 
-ChronosLearn keeps the internal application data identity stable as `ChronosLearn`, even if the user-facing product name changes later. Release builds resolve the SQLite database under the operating system app data directory and store it as `chronos_data/metadata.db`.
+ChronosLearn keeps the internal application data identity stable as `ChronosLearn`, even if the user-facing product name changes later. The installer location only stores the application executable; ChronosLearn data is stored separately in the managed data directory. By default, release builds resolve the SQLite database under the operating system app data directory and store it as `chronos_data/metadata.db`.
+
+Users can change the managed data directory in Settings. Absolute paths such as `E:\ChronosLearnData` are used directly; relative paths such as `chronos_data` are resolved under the platform app data directory in release builds. The SQLite database, WAL sidecars, managed backups, manual exports, and `notebook/` import folder all follow the active data directory. Existing databases are not moved automatically when changing the setting, so users should export or copy data manually when relocating a populated directory.
+
+Knowledge cards are imported from the active data directory's `notebook/` folder. Put Markdown files with `::` Q&A cards or `==cloze==` cards into that folder, then use the Review workspace sync action. Settings shows the exact import folder path and can open it in Explorer.
 
 On startup, the Rust backend initializes `schema_migrations` and `data_backups`, enables SQLite WAL mode, runs schema migrations, and checks database integrity. When an existing database needs a schema upgrade, ChronosLearn checkpoints WAL and creates a migration backup under `chronos_data/backups/` before applying schema changes. The app keeps the latest migration backups and avoids creating duplicate backups when the schema is already current.
 
@@ -96,7 +100,11 @@ Notebook sync stores a `contentHash` for note items. Unchanged files are skipped
 
 ## 数据保护
 
-ChronosLearn 会保持内部应用数据身份为稳定的 `ChronosLearn`，即使后续用户可见产品名发生变化也不随意更改。正式版会在操作系统应用数据目录下保存 SQLite 数据库，路径形态为 `chronos_data/metadata.db`。
+ChronosLearn 会保持内部应用数据身份为稳定的 `ChronosLearn`，即使后续用户可见产品名发生变化也不随意更改。安装目录只保存应用可执行文件；ChronosLearn 数据会单独保存在受管数据目录中。默认情况下，正式版会在操作系统应用数据目录下保存 SQLite 数据库，路径形态为 `chronos_data/metadata.db`。
+
+用户可以在设置中修改受管数据目录。`E:\ChronosLearnData` 这类绝对路径会直接使用；`chronos_data` 这类相对路径在正式版中会解析到平台应用数据目录下。SQLite 数据库、WAL 辅助文件、受管备份、手动导出和 `notebook/` 导入文件夹都会跟随当前数据目录。切换目录时不会自动搬迁旧数据库；如果要迁移已有数据，需要先导出或手动复制旧目录内容。
+
+知识卡片从当前数据目录下的 `notebook/` 文件夹导入。把包含 `::` 问答卡或 `==cloze==` 挖空卡的 Markdown 文件放进该文件夹，再在复习工作区执行同步即可。设置页会显示准确的导入目录路径，并支持直接在资源管理器中打开。
 
 启动时，Rust 后端会初始化 `schema_migrations` 与 `data_backups`，启用 SQLite WAL 模式，执行 schema 迁移，并检查数据库完整性。当已有数据库需要升级 schema 时，ChronosLearn 会先 checkpoint WAL，并在 `chronos_data/backups/` 下创建迁移备份，再应用 schema 变化。schema 已是最新版本时，不会重复创建迁移备份。
 

@@ -10,7 +10,7 @@ import { TaskIcon, PomodoroIcon } from "./components/icons";
 import FocusTimer from "./components/FocusTimer";
 import SettingsPanel from "./components/SettingsPanel";
 import { useChronosStore } from "./store/useChronosStore";
-import { useSettingsStore, resolveThemeMode } from "./store/useSettingsStore";
+import { useSettingsStore, normalizeDataRoot, resolveThemeMode } from "./store/useSettingsStore";
 import { translate } from "./i18n";
 import {
   createDataExport,
@@ -28,6 +28,7 @@ function App() {
   const language = useSettingsStore((state) => state.language);
   const theme = useSettingsStore((state) => state.theme);
   const defaultView = useSettingsStore((state) => state.defaultView);
+  const dataRoot = useSettingsStore((state) => state.dataRoot);
   const mode = useSettingsStore((state) => state.currentViewMode);
   const setMode = useSettingsStore((state) => state.setCurrentViewMode);
   const scheduleReminders = useSettingsStore((state) => state.scheduleReminders);
@@ -76,7 +77,7 @@ function App() {
       try {
         if (performanceDiagnostics) markChronosPerf("bootstrap:start");
         if (performanceDiagnostics) markChronosPerf("database:init:start");
-        await initDatabase("chronos_data");
+        await initDatabase(normalizeDataRoot(dataRoot));
         if (performanceDiagnostics) markChronosPerf("database:init:end");
         if (performanceDiagnostics) measureChronosPerf("database:init", "database:init:start", "database:init:end");
 
@@ -111,7 +112,7 @@ function App() {
         window.clearTimeout(syncTimer);
       }
     };
-  }, [initDatabase, loadDueFlashcards, performanceDiagnostics, syncFlashcards]);
+  }, [dataRoot, initDatabase, loadDueFlashcards, performanceDiagnostics, syncFlashcards]);
 
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;

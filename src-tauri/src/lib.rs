@@ -8,12 +8,14 @@ use std::sync::Mutex;
 
 pub struct AppState {
     pub db: Mutex<Option<Connection>>,
+    pub db_dir: Mutex<String>,
 }
 
 impl Default for AppState {
     fn default() -> Self {
         Self {
             db: Mutex::new(None),
+            db_dir: Mutex::new("chronos_data".to_string()),
         }
     }
 }

@@ -48,7 +48,8 @@ async fn run_server(app: tauri::AppHandle) -> std::io::Result<()> {
                             .unwrap_or("");
                         match method {
                             "search_today_schedules" => {
-                                let schedules = if let Ok(conn) = crate::database::init_db("chronos_data") {
+                                let data_dir = active_db_dir(&app_clone);
+                                let schedules = if let Ok(conn) = crate::database::init_db(&data_dir) {
                                     let (start, end) = crate::database::today_range();
                                     crate::database::query_schedules(&conn, start, end).unwrap_or_default()
                                 } else {
@@ -101,7 +102,8 @@ async fn run_server(app: tauri::AppHandle) -> std::io::Result<()> {
                                     .cloned()
                                     .unwrap_or_default();
 
-                                let count = if let Ok(mut conn) = crate::database::init_db("chronos_data") {
+                                let data_dir = active_db_dir(&app_clone);
+                                let count = if let Ok(mut conn) = crate::database::init_db(&data_dir) {
                                     crate::database::inject_custom_flashcards(&mut conn, &cards).unwrap_or(0)
                                 } else {
                                     0
@@ -159,6 +161,17 @@ fn format_local_time(timestamp_millis: i64) -> String {
         .single()
         .map(|time| time.format("%H:%M").to_string())
         .unwrap_or_else(|| "invalid time".to_string())
+}
+
+#[cfg(windows)]
+fn active_db_dir(app: &tauri::AppHandle) -> String {
+    use tauri::Manager;
+
+    app.state::<crate::AppState>()
+        .db_dir
+        .lock()
+        .map(|dir| dir.clone())
+        .unwrap_or_else(|_| "chronos_data".to_string())
 }
 
 #[cfg(all(test, windows))]
